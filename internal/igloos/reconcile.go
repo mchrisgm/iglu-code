@@ -533,6 +533,9 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 		if err := r.desktop(ctx, t, agent, settings, st.Desktop); err != nil {
 			return nil, nil, err
 		}
+		if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+			return nil, nil, err
+		}
 		if err := r.editor(ctx, t, agent, settings, st); err != nil && !tooOld(err) {
 			return nil, nil, err
 		}

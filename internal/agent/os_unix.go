@@ -66,6 +66,9 @@ func lchownPath(name string, uid, gid int) error { return os.Lchown(name, uid, g
 
 func chown(f *os.File, uid, gid int) error { return f.Chown(uid, gid) }
 
+// shortName is for Windows, whose files have a second name.
+func shortName(string) bool { return false }
+
 // onDisk is where a path that Iglu names is, under root.
 func onDisk(root, name string) string { return filepath.Join(root, name) }
 

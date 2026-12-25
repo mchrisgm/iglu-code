@@ -1091,7 +1091,7 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 const kindNote: Record<WorkspaceKind, string> = {
   lxc: 'Starts in seconds and uses only the memory your programs need. Right for most work.',
   vm_linux: 'A computer of its own, with its own kernel. For Docker without limits, kernel modules and a whole GPU. It takes longer to start.',
-  vm_windows: 'For tools that run only on Windows. Its desktop opens in your browser. It has no jobs or web hosting of its own, and takes longer to start.',
+  vm_windows: 'For tools that run only on Windows. Its desktop opens in your browser. It takes longer to start.',
 }
 
 function Radio({ name, checked, onChange, label, note }: { name: string; checked: boolean; onChange: () => void; label: string; note: string }) {

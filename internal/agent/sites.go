@@ -492,10 +492,14 @@ func staticFolder(igloo, folder, index string, fallback bool) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		for _, part := range strings.Split(name, "/") {
-			if strings.HasPrefix(part, ".") {
+			if strings.HasPrefix(part, ".") || shortName(part) {
 				http.NotFound(w, r)
 				return
 			}
+		}
+		if _, err := filepath.Localize(cmp.Or(name, ".")); err != nil { // Windows has \ between folders too
+			http.NotFound(w, r)
+			return
 		}
 		root, err := openBelow(onDisk(igloo, devHome), onDisk(igloo, folder))
 		if err != nil {

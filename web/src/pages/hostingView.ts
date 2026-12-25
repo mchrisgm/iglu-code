@@ -92,6 +92,15 @@ export type Form = {
   collaborators: boolean
 }
 
+/** The work folder (spec §23.3), as Iglu names it in every igloo; in Windows it is C:\Users\iglu\work. */
+const work = '/home/dev/work'
+
+/** A path inside the work folder, as people type it. */
+export const inWork = (path: string) => (path === work ? '.' : path.startsWith(`${work}/`) ? path.slice(work.length + 1) : path)
+
+/** A folder, as people read it. */
+export const folderText = (path: string) => path.replace('/home/dev/', '')
+
 /** An empty form for a new site of type, or one filled from an existing site. */
 export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site): Form {
   if (site) {
@@ -99,9 +108,9 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
       name: site.name,
       type: site.type,
       port: site.port ? String(site.port) : '',
-      folder: site.folder ?? '',
+      folder: inWork(site.folder ?? ''),
       command: line(site.process?.argv),
-      workdir: site.process?.workdir ?? '',
+      workdir: inWork(site.process?.workdir ?? ''),
       env: Object.entries(site.process?.env ?? {})
         .map(([k, v]) => `${k}=${v}`)
         .join('\n'),
