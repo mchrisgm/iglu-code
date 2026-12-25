@@ -1033,6 +1033,7 @@ const (
 	CleanedFilesKindGitRemotes      CleanedFilesKind = "git_remotes"
 	CleanedFilesKindHistory         CleanedFilesKind = "history"
 	CleanedFilesKindPersonalSecrets CleanedFilesKind = "personal_secrets"
+	CleanedFilesKindProgramSettings CleanedFilesKind = "program_settings"
 	CleanedFilesKindSignIns         CleanedFilesKind = "sign_ins"
 	CleanedFilesKindSsh             CleanedFilesKind = "ssh"
 	CleanedFilesKindTemporaryFiles  CleanedFilesKind = "temporary_files"
@@ -1055,6 +1056,8 @@ func (e CleanedFilesKind) Valid() bool {
 	case CleanedFilesKindHistory:
 		return true
 	case CleanedFilesKindPersonalSecrets:
+		return true
+	case CleanedFilesKindProgramSettings:
 		return true
 	case CleanedFilesKindSignIns:
 		return true

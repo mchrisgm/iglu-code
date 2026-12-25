@@ -310,8 +310,8 @@ func (p *Provisioner) cleanCopy(ctx context.Context, x store.TemplatePublish, c 
 	if err != nil {
 		return err
 	}
-	// Longer than an igloo gets: Windows writes over its page file, and one that
-	// is cut off would not start again as a template.
+	// Longer than an igloo gets: a Windows that is cut off would not start again as
+	// a template.
 	if err := svc.task(ctx, func() (string, error) { return svc.pve.Shutdown(ctx, c.node, c.vmid, publishGrace) }); err != nil {
 		return fmt.Errorf("the copy did not stop: %w", err)
 	}

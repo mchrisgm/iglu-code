@@ -9,7 +9,7 @@ import { nextSaves, problemField, publishWord, type PublishTemplateChoices, type
 import { emitTutorialEvent } from './tutorialBus'
 import { useLoad } from './useLoad'
 
-type Props = { igloo: Pick<Igloo, 'id' | 'name'>; onClose: () => void }
+type Props = { igloo: Pick<Igloo, 'id' | 'name' | 'workspace_kind'>; onClose: () => void }
 
 /** Save as team template (spec §12.16): what the template is called, who gets it and what stays in it. */
 export function SaveAsTemplate({ igloo, onClose }: Props) {
@@ -158,6 +158,8 @@ function TemplateForm({ igloo, choices, onCancel, onBegun }: FormProps) {
         <summary>What Iglu removes from the copy</summary>
         <p className="settings__help">
           Shell and program history, SSH keys, git and other sign-ins, dotfiles, editor settings, personal secrets, scheduled work, caches, logs and the igloo’s own keys.
+          {igloo.workspace_kind === 'vm_windows' &&
+            ' In Windows, also everything in Documents, Downloads and the other folders for your own files, what is on the desktop, and the settings of your programs. The programs stay.'}
         </p>
       </details>
       <p className="notice" data-tour="save-template-secrets">

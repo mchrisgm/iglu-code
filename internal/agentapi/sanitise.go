@@ -95,7 +95,7 @@ type SanitiseReport struct {
 type Contents struct {
 	Programs []Installed `json:"programs"`
 	Pip      []Installed `json:"pip"`
-	// SBOM is Trivy's list of the parts of programs, as CycloneDX. Without one,
+	// SBOM lists the parts of programs, as CycloneDX. Without one,
 	// nothing can be said about the template's vulnerabilities.
 	SBOM json.RawMessage `json:"sbom,omitempty"`
 }
