@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
+import { copyText } from '../clipboard'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
@@ -185,7 +186,7 @@ function CopySnippet({ attachment }: { attachment: Attachment }) {
   const copy = (s: Snippet) => {
     setCopied('')
     setShown(undefined)
-    navigator.clipboard.writeText(s.code).then(
+    copyText(s.code).then(
       () => setCopied(s.label),
       () => setShown(s),
     )

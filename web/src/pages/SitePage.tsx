@@ -2,6 +2,7 @@ import qrcode from 'qrcode-generator'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, getJSON, post, postJSON, readStream, sendJSON } from '../api/client'
+import { copyText } from '../clipboard'
 import { Button, Card, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { HostDialog } from './Hosting'
 import { changeText, hourly, size, sparkPath, stateOf, typeNames, type HostingLimits, type Site, type SiteDetail } from './hostingView'
@@ -211,7 +212,7 @@ function Address({ site }: { site: Site }) {
   const [copied, setCopied] = useState(false)
   const [qr, setQR] = useState(false)
   const copy = () =>
-    navigator.clipboard.writeText(site.address).then(
+    copyText(site.address).then(
       () => setCopied(true),
       () => setCopied(false),
     )
