@@ -121,7 +121,7 @@ func Sync(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // load reads every group, by id, with its owners, parents and children
-// sorted by name.
+// sorted by name. A group made between the reads is left for next time.
 func load(ctx context.Context, q *store.Queries) (map[string]*Group, error) {
 	rows, err := q.ListGroups(ctx)
 	if err != nil {
@@ -142,8 +142,9 @@ func load(ctx context.Context, q *store.Queries) (map[string]*Group, error) {
 		return nil, fmt.Errorf("groups: %w", err)
 	}
 	for _, o := range owners {
-		g := all[o.GroupID.String()]
-		g.Owners = append(g.Owners, Ref{ID: o.UserID.String(), Name: o.DisplayName})
+		if g := all[o.GroupID.String()]; g != nil {
+			g.Owners = append(g.Owners, Ref{ID: o.UserID.String(), Name: o.DisplayName})
+		}
 	}
 	links, err := q.ListGroupParents(ctx)
 	if err != nil {
@@ -151,6 +152,9 @@ func load(ctx context.Context, q *store.Queries) (map[string]*Group, error) {
 	}
 	for _, l := range links {
 		child, parent := all[l.GroupID.String()], all[l.ParentGroupID.String()]
+		if child == nil || parent == nil {
+			continue
+		}
 		child.Parents = append(child.Parents, Ref{ID: parent.ID, Name: parent.Name})
 		parent.Children = append(parent.Children, Ref{ID: child.ID, Name: child.Name})
 	}
