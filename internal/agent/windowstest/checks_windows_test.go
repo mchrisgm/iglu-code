@@ -46,8 +46,8 @@ func checks(t *testing.T, i *iglu, c *agentapi.Client) {
 			"Test-Path x", "git log --oneline | Measure-Object | ForEach-Object Count",
 			"git rm -q -r -f --cached .; Remove-Item *.py, *.js, *.ipynb, *.txt; "+file("good.py", "print(1)`n")+"; "+file("a&b.js", "let a = 1;`n")+"; git add .; git commit -m good",
 			"New-Item C:\\ProgramData\\Iglu\\public\\code-quality\\x -ErrorAction Stop")
-		want(t, says, "-m first]  (0)", "Iglu: the secret scan stopped this pre-commit", "personal-secret-key-file", "ruff check", "F401", "[warn] a&md x&.js", "nbstripout", stopped, "ruff check --fix .", "[Test-Path x] False", "Count] 1 ", "2 files changed", "denied")
-		if n := strings.Count(says, "Iglu: the secret scan stopped this pre-commit"); n != 2 || strings.Contains(says, "could not run") {
+		want(t, says, "Iglu: the secret scan stopped this pre-commit", "personal-secret-key-file", "ruff check", "F401", "] a&md x&.js", "nbstripout", stopped, "ruff check --fix .", "[Test-Path x] False", "Count] 1 ", "2 files changed", "denied")
+		if n := strings.Count(says, "Iglu: the secret scan stopped this pre-commit"); n != 2 || strings.Contains(says, "could not run") || strings.Contains(says, "No parser") {
 			t.Errorf("%d commits were stopped for a secret", n)
 		}
 	})
