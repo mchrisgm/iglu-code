@@ -17,5 +17,6 @@ it('goes on to the page that was asked for, at the address with HTTPS', () => {
   const at = { protocol: 'http:', host: 'nas:8787' }
   expect(target(at, null)).toBe('https://nas:8787/')
   expect(target(at, '/igloos/abc?tab=files')).toBe('https://nas:8787/igloos/abc?tab=files')
-  for (const elsewhere of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/https']) expect(target(at, elsewhere)).toBe('https://nas:8787/')
+  expect(target(at, 'https://nas:8800/lab?x=1')).toBe('https://nas:8800/lab?x=1') // an app's port
+  for (const elsewhere of ['https://evil.example/', 'http://nas:8800/', 'https://nas@evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/https']) expect(target(at, elsewhere)).toBe('https://nas:8787/')
 })

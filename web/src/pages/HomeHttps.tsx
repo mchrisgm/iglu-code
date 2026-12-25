@@ -48,7 +48,7 @@ export function HttpsSettings() {
       )}
       <Outcome {...outcome} />
       {now?.over === 'proxy' && <p className="notice">This address has HTTPS already, from the reverse proxy in front of Iglu. There is nothing to do here.</p>}
-      {now?.over === 'none' && !now.covered && (
+      {now && now.over !== 'proxy' && !now.covered && (
         <section aria-labelledby="https-make">
           <h2 id="https-make">{now.certificate ? 'This address is new' : 'Make a certificate'}</h2>
           <p className="page__hint">
@@ -104,7 +104,7 @@ export function Https() {
   useEffect(() => {
     if (window.location.protocol === 'https:') return
     let gone = false
-    void trusts(address).then(async (ok) => {
+    void trusts().then(async (ok) => {
       if (ok) return window.location.replace(address)
       const there = await fetch('/iglu.crt', { cache: 'no-store' }).then(
         (r) => r.status !== 404,
@@ -140,7 +140,7 @@ function TrustSteps({ to }: { to: string }) {
   const go = () => {
     setChecking(true)
     setFailed(false)
-    void trusts(to).then((ok) => {
+    void trusts().then((ok) => {
       if (ok) return window.location.assign(to)
       setChecking(false)
       setFailed(true)

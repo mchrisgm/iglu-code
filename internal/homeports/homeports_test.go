@@ -124,14 +124,18 @@ func TestPortsLeaveForHTTPSOnceTheOwnerWantsNothingElse(t *testing.T) {
 	p, _ := newPorts(t)
 	p.OnlyHTTPS = func() bool { return true }
 	h := p.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }), nil)
-	req := httptest.NewRequest(http.MethodGet, "http://nas:8800/a?b=c", nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if got := rec.Header().Get("Location"); rec.Code != http.StatusTemporaryRedirect || got != "https://nas:8800/a?b=c" {
-		t.Errorf("plain HTTP = %d to %q", rec.Code, got)
+	// A page goes over the steps for a device that does not trust Iglu yet.
+	for method, want := range map[string]string{
+		http.MethodGet: "http://nas:8787/https?to=https%3A%2F%2Fnas%3A8800%2Fa%3Fb%3Dc", http.MethodPost: "https://nas:8800/a?b=c",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, "http://nas:8800/a?b=c", nil))
+		if got := rec.Header().Get("Location"); rec.Code != http.StatusTemporaryRedirect || got != want {
+			t.Errorf("plain %s = %d to %q", method, rec.Code, got)
+		}
 	}
-	req.TLS = &tls.ConnectionState{}
-	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "https://nas:8800/a?b=c", nil)
+	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusTeapot {
 		t.Errorf("HTTPS = %d", rec.Code)

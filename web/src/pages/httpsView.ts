@@ -19,16 +19,16 @@ export function deviceOf(userAgent: string, touchPoints: number): Device {
   return /Macintosh/.test(userAgent) ? 'macos' : 'linux'
 }
 
-/** Iglu over HTTPS at the address in use, on the page that was asked for if that is one of its own. */
+/** Iglu over HTTPS at the address in use, on the page that was asked for if that is one of its own, or of an app on another port. */
 export function target(at: { host: string }, to: string | null): string {
-  const home = `https://${at.host}/`
-  const page = to?.startsWith('/') ? new URL(to, home) : undefined
-  return page && page.origin === new URL(home).origin && page.pathname !== '/https' ? page.href : home
+  const home = new URL(`https://${at.host}/`)
+  const page = to && URL.canParse(to, home) ? new URL(to, home) : home
+  return page.protocol === 'https:' && page.hostname === home.hostname && page.pathname !== '/https' ? page.href : home.href
 }
 
-/** Whether this browser opens Iglu over HTTPS without a warning. Its answer stays closed to the page, which does not need it. */
-export const trusts = (address: string): Promise<boolean> =>
-  fetch(new URL('/healthz', address), { mode: 'no-cors', cache: 'no-store', credentials: 'omit' }).then(
+/** Whether this browser opens Iglu, and what is on its ports, over HTTPS without a warning. Its answer stays closed to the page, which does not need it. */
+export const trusts = (): Promise<boolean> =>
+  fetch(`https://${window.location.host}/healthz`, { mode: 'no-cors', cache: 'no-store', credentials: 'omit' }).then(
     () => true,
     () => false,
   )
