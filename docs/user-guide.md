@@ -511,6 +511,8 @@ profile has **Local editor** on, and it needs **File upload** and **File downloa
 5. Run `ssh iglu-my-igloo`, or in VS Code choose **Remote-SSH: Connect to Host** and pick the
    igloo.
 
+In a Windows igloo you get PowerShell, in `C:\Users\iglu`. VS Code asks which system the igloo has: choose **Windows**.
+
 `scp` and `sftp` work with the same name. `ssh -L 8501:localhost:8501 iglu-my-igloo` opens a
 port of the igloo on your computer, for the ports your policy allows.
 
@@ -548,7 +550,8 @@ Where your profile has **Dotfiles** on, you can also have your shell set up:
 
 Each igloo you make from then on clones it to `~/.dotfiles` and runs the script as you, for five
 minutes at most. Without that script, it links `.bashrc`, `.gitconfig`, `.vimrc` and `.tmux.conf`
-from the repository. The igloo's **Events** show what the script printed. If it failed, fix it and
+from the repository. A Windows igloo runs the script of the same name that ends in `.ps1`, if you have one, and otherwise yours in Git's
+Bash. The igloo's **Events** show what the script printed. If it failed, fix it and
 run `~/.dotfiles/install.sh` again in the terminal.
 
 ## My data
