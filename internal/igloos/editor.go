@@ -66,7 +66,7 @@ func (r *Reconciler) editorInfo(ctx context.Context, t store.ReconcileTargetsRow
 		at := idle.UTC().Truncate(time.Second)
 		info.IdleStopAt = &at
 	}
-	info.CommandsRecorded, err = r.svc.CommandAudit(ctx, store.Igloo{OwnerID: t.OwnerID, SettingsJson: settings})
+	info.CommandsRecorded, err = r.svc.CommandAudit(ctx, store.Igloo{OwnerID: t.OwnerID, WorkspaceKind: t.WorkspaceKind, SettingsJson: settings})
 	return info, err
 }
 
@@ -75,7 +75,7 @@ func (r *Reconciler) editorInfo(ctx context.Context, t store.ReconcileTargetsRow
 // is said here; a release brings the full information back. It is only what
 // the status bar shows, so a failure is logged.
 func (s *Service) editorUnderReview(ctx context.Context, ig Igloo, agent Agent) {
-	info, err := (&Reconciler{svc: s}).editorInfo(ctx, store.ReconcileTargetsRow{ID: ig.ID, OwnerID: ig.OwnerID, Name: ig.Name,
+	info, err := (&Reconciler{svc: s}).editorInfo(ctx, store.ReconcileTargetsRow{ID: ig.ID, OwnerID: ig.OwnerID, WorkspaceKind: ig.WorkspaceKind, Name: ig.Name,
 		TemplateID: ig.TemplateID, TemplateVersion: ig.TemplateVersion, AppsJson: ig.AppsJson}, ig.SettingsJson)
 	if err == nil {
 		info.IdleStopAt, info.Status, info.Links.Downloads = nil, "quarantined", ""

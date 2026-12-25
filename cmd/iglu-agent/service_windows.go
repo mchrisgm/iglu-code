@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 
@@ -201,8 +202,20 @@ func recheck(ctx context.Context, srv *agent.Server) {
 func stop(context.Context, *agent.Server) {}
 
 // The sockets are in a folder that only the igloo's user may use (agent.Private).
-func listenEditorSocket() (net.Listener, error)         { return listen(agentapi.SocketPath) }
 func listenGitSocket(path string) (net.Listener, error) { return listen(path) }
+
+func listenEditorSockets() (ls []net.Listener, err error) {
+	l, err := listen(agentapi.SocketPath)
+	if err == nil {
+		ls = append(ls, l)
+	}
+	// For those who may use the folder of the sockets. go-winio refuses other computers.
+	pipe, pipeErr := winio.ListenPipe(agentapi.EditorPipe, &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;RD)"})
+	if pipeErr == nil {
+		ls = append(ls, pipe)
+	}
+	return ls, errors.Join(err, pipeErr)
+}
 
 func listen(path string) (net.Listener, error) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) { // left by the last run

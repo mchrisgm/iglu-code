@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,19 +69,8 @@ func (f Files) machine(cfg agentapi.Config) error {
 		}
 	}
 	delete(settings, allowedExtensions)
-	if allowed := cfg.ExtensionsAllowed; allowed != nil {
-		own, err := os.ReadFile(filepath.Join(f.Root, agentapi.TemplateExtensions)) //nolint:gosec // a fixed path
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		all := map[string]bool{}
-		for id := range strings.FieldsSeq(string(own)) {
-			all[strings.ToLower(id)] = true
-		}
-		for id, ok := range allowed {
-			all[id] = ok
-		}
-		if settings[allowedExtensions], err = json.Marshal(all); err != nil {
+	if cfg.ExtensionsAllowed != nil {
+		if settings[allowedExtensions], err = allowlist(cfg.ExtensionsAllowed, filepath.Join(f.Root, agentapi.TemplateExtensions)); err != nil {
 			return err
 		}
 	}
@@ -97,4 +87,19 @@ func (f Files) machine(cfg agentapi.Config) error {
 	// The dev user's, as code-server would have made it: extensions save
 	// their own machine settings here.
 	return giveToDev(home, machineSettings)
+}
+
+// allowlist is allowed as VS Code reads it, with what the template came with, by its
+// own list, always on it.
+func allowlist(allowed map[string]bool, shipped string) (json.RawMessage, error) {
+	own, err := os.ReadFile(shipped) //nolint:gosec // a fixed path
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	all := map[string]bool{}
+	for id := range strings.FieldsSeq(string(own)) {
+		all[strings.ToLower(id)] = true
+	}
+	maps.Copy(all, allowed)
+	return json.Marshal(all)
 }

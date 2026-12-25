@@ -44,6 +44,9 @@ const (
 // odbc-postgresql, odbc-mariadb), by source type.
 var odbcDrivers = map[string]string{"mssql": "ODBC Driver 18 for SQL Server", "postgres": "PostgreSQL Unicode", "mysql": "MariaDB Unicode"}
 
+// oracleDriver is what a source's settings call Oracle's (internal/datasources).
+const oracleDriver = "Oracle 23 ODBC driver"
+
 // systemCAs is the igloo's trust store in one file, with Iglu's CA bundles
 // (§9.1). Debian 12's libpq has no "system", and without a file named the
 // Postgres clients look for ~/.postgresql/root.crt and refuse to connect.

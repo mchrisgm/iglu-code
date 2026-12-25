@@ -505,9 +505,8 @@ func (r *Reconciler) resolver(ctx context.Context, t store.ReconcileTargetsRow, 
 }
 
 // agentSteps configures the igloo's agent and records what it reports. It
-// stops at the first failure. A Windows igloo has no sites, no editor of Iglu's
-// and no Git checks. What went wrong with the drives of a virtual
-// machine comes with its agent.
+// stops at the first failure. A Windows igloo has no sites and no Git checks.
+// What went wrong with the drives of a virtual machine comes with its agent.
 func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field, settings []byte) (Agent, map[string]string, error) {
 	cfg, err := r.agentConfig(ctx, t, settings)
 	if err != nil {
@@ -532,6 +531,9 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 	}
 	if t.WorkspaceKind == KindWindowsVM {
 		if err := r.desktop(ctx, t, agent, settings, st.Desktop); err != nil {
+			return nil, nil, err
+		}
+		if err := r.editor(ctx, t, agent, settings, st); err != nil && !tooOld(err) {
 			return nil, nil, err
 		}
 		return agent, driveProblems(st), r.svc.applyApps(ctx, t.ID, agent, settings, false, st)

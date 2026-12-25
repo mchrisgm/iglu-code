@@ -92,14 +92,18 @@ func recheck(ctx context.Context, srv *agent.Server) {
 
 func stop(ctx context.Context, srv *agent.Server) { srv.Commands.Close(ctx) }
 
-// listenEditorSocket is for the igloo's own user, through the group dev.
-func listenEditorSocket() (net.Listener, error) {
+// listenEditorSockets is for the igloo's own user, through the group dev.
+func listenEditorSockets() ([]net.Listener, error) {
 	g, err := user.LookupGroup("dev")
 	if err != nil {
 		return nil, err
 	}
 	gid, _ := strconv.Atoi(g.Gid)
-	return agent.ListenSocket(agentapi.SocketPath, gid)
+	l, err := agent.ListenSocket(agentapi.SocketPath, gid)
+	if err != nil {
+		return nil, err
+	}
+	return []net.Listener{l}, nil
 }
 
 // listenGitSocket makes the socket git-credential-iglu asks on, readable and
