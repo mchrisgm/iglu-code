@@ -3952,6 +3952,11 @@ The runtime catalogue.
 | `created_at` | `timestamp with time zone` | no | `now()` |
 | `scan_json` | `jsonb` | yes |  |
 | `scanned_at` | `timestamp with time zone` | yes |  |
+| `windows_sha256` | `text` | no | `''::text` |
+| `windows_signature_ok` | `boolean` | no | `false` |
+| `windows_scan_json` | `jsonb` | yes |  |
+| `windows_scanned_at` | `timestamp with time zone` | yes |  |
+| `windows_published_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (lang, version)`
 - `FOREIGN KEY (published_by) REFERENCES users(id) ON DELETE SET NULL`
