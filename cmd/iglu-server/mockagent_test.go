@@ -101,4 +101,19 @@ func TestMockIgloosEnrolAndRun(t *testing.T) {
 	if _, err := p.Next(ctx); err != nil || status() != "running" {
 		t.Fatalf("configure: %v, status %s", err, status())
 	}
+
+	// A backup that a restore drill started still answers when its igloo is
+	// deleted meanwhile.
+	var answered bool
+	if _, err := pool.Exec(ctx, `WITH d AS (INSERT INTO restore_drills (scheduled) VALUES (true) RETURNING id)
+		INSERT INTO restore_drill_samples (drill_id, position, igloo_id, igloo_name, backup, backup_at, ip, mac, booted_at)
+		SELECT id, 0, NULL, 'mock-one', 'pbs:backup/ct/20000/x', now(), '10.77.0.99', '02:00:00:00:00:99', now() FROM d`); err != nil {
+		t.Fatal(err)
+	}
+	if err := bootMockAgents(ctx, pool, svc); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT control_sealed IS NOT NULL FROM restore_drill_samples").Scan(&answered); err != nil || !answered {
+		t.Errorf("the drill's agent answered: %v, %v", answered, err)
+	}
 }
