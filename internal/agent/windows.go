@@ -330,7 +330,7 @@ func (w *Windows) terminal() error {
 	return w.Machine.StartUnit("terminal", Unit{Again: true, Dir: work, Args: []string{
 		agentapi.WindowsPrograms + `\ttyd.exe`, "--port", strconv.Itoa(agentapi.AppPorts["terminal"]), "--writable",
 		"--check-origin", // websites open in browsers on the desktop
-		"--cwd", work, // it crashes without
+		"--cwd", work,    // it crashes without
 		agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}})
 }
 
