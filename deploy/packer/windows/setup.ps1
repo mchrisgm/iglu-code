@@ -18,7 +18,7 @@ function Invoke-Program([string]$file, [string[]]$arguments, [int[]]$fine = @(0,
 
 function Get-Pinned([string]$name, [string]$url, [string]$sha256) {
     $file = "$work\$name"
-    curl.exe --fail --silent --show-error --location --retry 3 --output $file $url
+    curl.exe --fail --silent --show-error --location --retry 3 --retry-all-errors --output $file $url
     if ($LASTEXITCODE) { throw "$url could not be downloaded" }
     if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne $sha256) { throw "$url does not match its pinned SHA-256" }
     Write-Host "installing $name"
