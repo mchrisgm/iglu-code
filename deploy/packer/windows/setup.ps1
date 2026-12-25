@@ -48,6 +48,19 @@ Install-Msi (Get-Pinned psqlodbc.msi 'https://github.com/postgresql-interfaces/p
 Install-Msi (Get-Pinned mariadb-odbc.msi 'https://dlm.mariadb.com/Connectors/odbc/connector-odbc-3.2.8/mariadb-connector-odbc-3.2.8-win64.msi' `
         9466158B35910DE29B58592CC2FA403C37C9E4A1BF39A41B35B1334100C16C79)
 
+# For SQLite files. The author offers no HTTPS, so the hash alone vouches for it.
+Invoke-Program (Get-Pinned sqliteodbc.exe 'http://www.ch-werner.de/sqliteodbc/sqliteodbc_w64.exe' `
+        A4804E4F54F42C721DF1323C5FCAC101A8C7A577E7F20979227324CEAB572D51) '/S'
+if ($build.languages -contains 'oracle') { # its Instant Client
+    $oracle = 'C:\Program Files\Oracle'
+    $source = 'https://download.oracle.com/otn_software/nt/instantclient/2326400'
+    Expand-Archive -Force (Get-Pinned oracle.zip "$source/instantclient-basiclite-windows.x64-23.26.4.0.0.zip" 7586C02A2926F619A0B16A9AE32E85BB3605798AA177155B065FFFB48A1EE0B8) $oracle
+    Expand-Archive -Force (Get-Pinned oracle-odbc.zip "$source/instantclient-odbc-windows.x64-23.26.4.0.0.zip" 621ED172606C2C1E6AF9B5D13F0567E536D0960EA47AADBEF8208A0E86D81548) $oracle
+    # It names the driver after this folder; the agent has the name too (onWindows).
+    $p = Start-Process "$oracle\instantclient_23_26\odbc_install.exe" -WorkingDirectory "$oracle\instantclient_23_26" -Wait -PassThru
+    if ($p.ExitCode) { throw "Oracle's odbc_install.exe ended with $($p.ExitCode)" }
+}
+
 if ($build.languages -contains 'python') {
     Invoke-Program (Get-Pinned python.exe 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe' `
             6151191BC5710E215E92EDD214056313415330105E563C8028B78054539DABAE) '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0'
@@ -93,6 +106,29 @@ Copy-Item "$PSScriptRoot\start-here.html" $programs
 # The tutorial on the desktop (spec §29.3).
 Set-Content -Encoding Ascii 'C:\Users\Public\Desktop\Start here.url' "[InternetShortcut]`r`nURL=file:///C:/Program%20Files/Iglu/start-here.html"
 Import-Certificate -FilePath "$PSScriptRoot\iglu-internal-ca.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+
+# VS Code installs what is in this folder when somebody first opens it. The agent
+# reads the list, so that the firm's allowed extensions always include them.
+$shipped = 'C:\Program Files\Microsoft VS Code\bootstrap\extensions'
+New-Item -ItemType Directory -Force $shipped | Out-Null
+Copy-Item "$PSScriptRoot\iglu.vsix" $shipped
+Set-Content -Encoding Ascii "$programs\extensions" 'iglu.iglu'
+function Add-Extension([string]$id, [string]$path, [string]$sha256) {
+    Copy-Item (Get-Pinned "$id.vsix" "https://open-vsx.org/api/$path" $sha256) $shipped
+    Add-Content -Encoding Ascii "$programs\extensions" $id
+}
+Add-Extension charliermarsh.ruff 'charliermarsh/ruff/win32-x64/2026.102.0/file/charliermarsh.ruff-2026.102.0@win32-x64.vsix' `
+    3F2D54E70DE9F7461756A20221C8BF40F597BB41A72C69990116EF2A00CC85A2
+Add-Extension esbenp.prettier-vscode 'esbenp/prettier-vscode/12.4.0/file/esbenp.prettier-vscode-12.4.0.vsix' `
+    FB730EA4306D09CDC0A3AAA9E9BAAE28058CC97A4FBFCE8B056B377A0639A9FE
+if ($build.languages -contains 'python') {
+    Add-Extension ms-python.python 'ms-python/python/win32-x64/2026.14.0/file/ms-python.python-2026.14.0@win32-x64.vsix' `
+        57AA8341BA06C22A731A7F3C9C4762427CA8AEE28A96BB67DCAAC58C63AA7663
+    Add-Extension ms-python.debugpy 'ms-python/debugpy/win32-x64/2026.6.0/file/ms-python.debugpy-2026.6.0@win32-x64.vsix' `
+        F4A8BA033ACC9A1E14BF53F124D8D0848318702BBB161F2A5E47AE3D3D756A67
+    Add-Extension ms-toolsai.jupyter 'ms-toolsai/jupyter/2025.9.1/file/ms-toolsai.jupyter-2025.9.1.vsix' `
+        110660656944C4AB0FF687DB488C2E8C59C67EC121DCF09BCAA54B6EDD9CE71F
+}
 
 # git asks the agent for a credential (spec §10), for the two providers only, and
 # not its own manager. Certificates are Windows' business; lists of revoked ones
