@@ -61,5 +61,13 @@ export function scopeText(s: PersonalSecret, igloos: { id: string; name: string 
   return names.length ? names.join(', ') : 'No igloos you still have'
 }
 
-export const deliveryText = (s: Pick<PersonalSecret, 'name' | 'delivery'>) =>
-  s.delivery === 'file' ? `File at /run/iglu/personal/${s.name}` : `Environment variable $${s.name}`
+/** Where a file-delivered secret is, in each kind of igloo the person has. */
+export function filePath(name: string, igloos: { workspace_kind: string }[]): string {
+  const windows = igloos.filter((i) => i.workspace_kind === 'vm_windows').length
+  const linux = `/run/iglu/personal/${name}`
+  const onWindows = `C:\\ProgramData\\Iglu\\run\\personal\\${name}`
+  return windows === 0 ? linux : windows === igloos.length ? onWindows : `${linux}, or ${onWindows} in a Windows igloo`
+}
+
+export const deliveryText = (s: Pick<PersonalSecret, 'name' | 'delivery'>, igloos: { workspace_kind: string }[]) =>
+  s.delivery === 'file' ? `File at ${filePath(s.name, igloos)}` : `Environment variable $${s.name}`

@@ -1118,8 +1118,8 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | Row | What | Spec | State |
 |---|---|---|---|
 | 1 | Locked package settings are looked at again; the agent's log in the live console and in problem reports | §9.3, §19.5 | in review; D-1010 |
-| 2 | Secrets as files, and sign-in files for package registries | §12.10, §9.3 | next |
-| 3 | The template: VS Code extensions, ODBC drivers for Oracle and SQLite, installer images in other languages | §12.7, §8.6 | |
+| 2 | Secrets as files, and sign-in files for package registries | §12.10, §9.3 | in review; D-1011 |
+| 3 | The template: VS Code extensions, ODBC drivers for Oracle and SQLite, installer images in other languages | §12.7, §8.6 | next |
 | 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | |
 | 5 | Jobs, hosted sites and tunnels | §23, §24 | |
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | |

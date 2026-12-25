@@ -134,6 +134,10 @@ foreach ($what in '/hibernate off', '/change standby-timeout-ac 0', '/change mon
     Invoke-Program powercfg.exe $what.Split(' ')
 }
 
+# What memory holds of the secrets (D-1011) may pass through the paging file, which
+# is on the disk that save points copy.
+Invoke-Program fsutil.exe 'behavior', 'set', 'encryptpagingfile', '1'
+
 # The firm's own programs, such as Office.
 if ($build.programs) {
     & "$PSScriptRoot\$($build.programs)\install.ps1"

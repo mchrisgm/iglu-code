@@ -26515,7 +26515,7 @@ components:
           format: uuid
         name:
           type: string
-          description: The variable, or the file's name under /run/iglu/personal.
+          description: The variable, or the file's name under /run/iglu/personal, in a Windows igloo under C:\ProgramData\Iglu\run\personal.
         description:
           type: string
         delivery:
@@ -26541,7 +26541,7 @@ components:
       type: string
       enum: [env, file]
       x-enum-varnames: [PersonalSecretEnv, PersonalSecretFile]
-      description: An environment variable, or a file at /run/iglu/personal/<name>.
+      description: An environment variable, or a file at /run/iglu/personal/<name>, in a Windows igloo at C:\ProgramData\Iglu\run\personal\<name>.
     DataCredential:
       type: object
       description: A person's own sign-in for a source (spec §8.2), never its password.

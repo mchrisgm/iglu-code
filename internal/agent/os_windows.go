@@ -558,9 +558,12 @@ func as(t windows.Token, fn func() error) error {
 
 // SecretFiles implements Machine. Windows has no folder in memory, so its own
 // Encrypting File System keeps the files: Windows makes the key and locks it with
-// the user's password, which is not on the disk. A new password locks an old key
-// away for good, so the files are always written anew.
-func (System) SecretFiles(user, password string, dirs map[string]map[string]string) error {
+// the user's password, which is not on the disk. A new password can lock an old key
+// away for good, so it comes with a new key and the files are always written anew.
+//
+// shortcut: an old key stays in the user's folder, with its certificate about 3 KB
+// for each start. Remove them when somebody minds.
+func (System) SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error {
 	sid, _, _, err := windows.LookupSID("", user)
 	if err != nil {
 		return err
@@ -573,6 +576,11 @@ func (System) SecretFiles(user, password string, dirs map[string]map[string]stri
 				return err
 			}
 			defer end()
+			if newKey {
+				if err := encryptionKey(t); err != nil {
+					return err
+				}
+			}
 		}
 		if err := os.RemoveAll(dir); err != nil {
 			return err
@@ -583,24 +591,27 @@ func (System) SecretFiles(user, password string, dirs map[string]map[string]stri
 		if err := folder(dir, ownACL+"(A;OICI;0x1301bf;;;"+sid.String()+")"); err != nil { // the user may change what is in it
 			return err
 		}
-		if NewKey {
-			cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cipher.exe"), "/k")
-			env, err := t.Environ(false)
-			if err != nil {
-				return err
-			}
-			cmd.Env, cmd.Dir = env, filepath.Join(os.Getenv("SystemRoot"), "System32")
-			cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-			began := time.Now()
-			out, err := cmd.CombinedOutput()
-			slog.Info("cipher /k", "took", time.Since(began).String(), "out", string(out), "err", err)
-			if err != nil {
-				return err
-			}
-		}
 		if err := as(t, func() error { return encrypted(dir, files) }); err != nil {
 			return errors.Join(err, os.RemoveAll(dir))
 		}
+	}
+	return nil
+}
+
+// encryptionKey makes the user a new key for encrypted files.
+func encryptionKey(t windows.Token) error {
+	dir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(filepath.Join(dir, "cipher.exe"), "/k") //nolint:gosec,noctx // Windows' own program, which takes 0.1 s
+	if cmd.Env, err = t.Environ(false); err != nil {
+		return err
+	}
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("a new key for encrypted files: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -870,25 +881,4 @@ func Flush() {
 	}
 	_ = windows.FlushFileBuffers(h)
 	_ = windows.CloseHandle(h)
-}
-
-// NewKey is for the lab.
-var NewKey bool
-
-// RunAs is for the lab.
-func RunAs(user, password, line string) (string, error) {
-	t, end, err := signIn(user, password)
-	if err != nil {
-		return "", err
-	}
-	defer end()
-	cmd := exec.Command("cmd.exe")
-	env, err := t.Environ(false)
-	if err != nil {
-		return "", err
-	}
-	cmd.Env, cmd.Dir = env, `C:\\`
-	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(t), CmdLine: "cmd.exe /d /s /c \"" + line + "\"", HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-	out, err := cmd.CombinedOutput()
-	return string(out), err
 }

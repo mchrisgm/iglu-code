@@ -48,6 +48,10 @@ var windowsOverrides = []override{
 	{".npmrc", "# " + lockNote + "\n"},
 	{".condarc", "# " + lockNote + "\n"},
 	{"AppData/Roaming/NuGet/NuGet.Config", "<!-- " + lockNote + " -->\n<configuration/>\n"},
+	{".m2/settings.xml", "<!-- " + lockNote + " -->\n<settings/>\n"},
+	{".cargo/config.toml", "# " + lockNote + "\n"},
+	{"AppData/Roaming/go/env", ""},
+	{"Documents/.Rprofile", "# " + lockNote + "\n"},
 }
 
 func (f Files) locked() []override {
