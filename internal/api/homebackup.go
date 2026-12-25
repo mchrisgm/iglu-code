@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/home"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
 func (s *Server) homeBackup(ctx context.Context) (HomeBackup, error) {
@@ -108,4 +110,51 @@ func (s *Server) DownloadHomeBackup(ctx context.Context, _ DownloadHomeBackupReq
 	s.record(ctx, audit.Event{Action: "home.backup", TargetType: "home", Outcome: audit.Success, Details: map[string]any{"to": "download"}})
 	name := `attachment; filename="` + s.home.BackupName() + `"`
 	return DownloadHomeBackup200ApplicationoctetStreamResponse{Body: f, ContentLength: size, Headers: DownloadHomeBackup200ResponseHeaders{ContentDisposition: &name}}, nil
+}
+
+// ListHomeLostIgloos lists the igloos that Proxmox does not have.
+func (s *Server) ListHomeLostIgloos(ctx context.Context, _ ListHomeLostIgloosRequestObject) (ListHomeLostIgloosResponseObject, error) {
+	if s.home == nil {
+		return ListHomeLostIgloos404JSONResponse(notHome), nil
+	}
+	list, err := s.lostIgloos(ctx)
+	return ListHomeLostIgloos200JSONResponse(lostIgloos(list)), err
+}
+
+// RestoreHomeLostIgloos brings them back from Proxmox's own backups.
+func (s *Server) RestoreHomeLostIgloos(ctx context.Context, _ RestoreHomeLostIgloosRequestObject) (RestoreHomeLostIgloosResponseObject, error) {
+	if s.home == nil {
+		return RestoreHomeLostIgloos404JSONResponse(notHome), nil
+	}
+	list, err := s.lostIgloos(ctx)
+	if err == nil && len(list) > 0 {
+		session, _ := currentSession(ctx)
+		_, _, err = s.igloos.BringBack(ctx, list, false, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)})
+	}
+	if err == nil {
+		list, err = s.lostIgloos(ctx)
+	}
+	return RestoreHomeLostIgloos200JSONResponse(lostIgloos(list)), err
+}
+
+func (s *Server) lostIgloos(ctx context.Context) ([]igloos.SiteIgloo, error) {
+	if s.igloos == nil {
+		return nil, nil
+	}
+	return s.igloos.Lost(ctx)
+}
+
+func lostIgloos(list []igloos.SiteIgloo) HomeLostIgloos {
+	out := HomeLostIgloos{Igloos: []HomeLostIgloo{}}
+	for _, ig := range list {
+		lost := HomeLostIgloo{Id: ig.ID.Bytes, Name: ig.Name}
+		if ig.Backup != nil {
+			lost.BackupAt = &ig.Backup.Time
+		} else {
+			why := strings.ReplaceAll(ig.Why, "this cluster", "your Proxmox server") + "."
+			lost.Why = new(strings.ToUpper(why[:1]) + why[1:])
+		}
+		out.Igloos = append(out.Igloos, lost)
+	}
+	return out
 }

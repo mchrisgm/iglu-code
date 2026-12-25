@@ -41,6 +41,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SetHomePasscode":       "settings.manage",
 	"GetHomeBackup":         "settings.manage",
 	"SetHomeBackup":         "settings.manage",
+	"ListHomeLostIgloos":    "settings.manage",
+	"RestoreHomeLostIgloos": "settings.manage",
 	"DownloadHomeBackup":    "settings.manage",
 	"GetHomeHttps":          "settings.manage",
 	"MakeHomeHttps":         "settings.manage",

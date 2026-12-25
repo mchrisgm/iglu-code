@@ -809,6 +809,42 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/home/backup/igloos:
+    get:
+      operationId: listHomeLostIgloos
+      summary: The igloos that Iglu knows and Proxmox does not have, such as after a restore on another server (home spec §49.4).
+      description: Empty without a Proxmox server.
+      tags: [home]
+      responses:
+        "200":
+          description: The lost igloos, in the order they would come back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeLostIgloos"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: restoreHomeLostIgloos
+      summary: Bring the lost igloos back from Proxmox's own backups.
+      description: |
+        Each lost igloo with a backup comes back as it was when that was made.
+        The ones that ran start by themselves, as capacity allows. The others
+        wait in the archive until they are resumed.
+      tags: [home]
+      responses:
+        "200":
+          description: The igloos that are still lost.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeLostIgloos"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/home/https:
     get:
       operationId: getHomeHttps
@@ -28826,6 +28862,30 @@ components:
         problem:
           type: string
           description: Why Iglu could not make one since then.
+    HomeLostIgloos:
+      type: object
+      required: [igloos]
+      properties:
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeLostIgloo"
+    HomeLostIgloo:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        backup_at:
+          type: string
+          format: date-time
+          description: When the backup that it comes back from was made. Without one it stays lost.
+        why:
+          type: string
+          description: What keeps it from coming back, if there is no backup.
     HomeHttps:
       type: object
       required: [over, covered, only, address]

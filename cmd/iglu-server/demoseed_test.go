@@ -162,6 +162,14 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	if len(recovered.Missing) != 0 || count(`SELECT count(*) FROM igloos WHERE status = 'running'`) != 5 {
 		t.Errorf("after a restart: %d missing", len(recovered.Missing))
 	}
+	after.Settings = config
+	lost, err := after.Lost(ctx)
+	must(err)
+	for _, ig := range lost {
+		if ig.Status != "archived" { // its archive was in memory too
+			t.Errorf("after a restart, %s is lost: %s", ig.Name, ig.Why)
+		}
+	}
 
 	// The proxy judges the mock igloos' requests by their own rules.
 	allowed, refused := 0, 0

@@ -569,6 +569,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/backup/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The igloos that Iglu knows and Proxmox does not have, such as after a restore on another server (home spec §49.4).
+         * @description Empty without a Proxmox server.
+         */
+        get: operations["listHomeLostIgloos"];
+        put?: never;
+        /**
+         * Bring the lost igloos back from Proxmox's own backups.
+         * @description Each lost igloo with a backup comes back as it was when that was made.
+         *     The ones that ran start by themselves, as capacity allows. The others
+         *     wait in the archive until they are resumed.
+         */
+        post: operations["restoreHomeLostIgloos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/https": {
         parameters: {
             query?: never;
@@ -17214,6 +17240,21 @@ export interface components {
             /** @description Why Iglu could not make one since then. */
             problem?: string;
         };
+        HomeLostIgloos: {
+            igloos: components["schemas"]["HomeLostIgloo"][];
+        };
+        HomeLostIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the backup that it comes back from was made. Without one it stays lost.
+             */
+            backup_at?: string;
+            /** @description What keeps it from coming back, if there is no backup. */
+            why?: string;
+        };
         HomeHttps: {
             /** @description What a device lists Iglu's certificate as. Absent until there is one. */
             certificate?: string;
@@ -22889,6 +22930,50 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listHomeLostIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lost igloos, in the order they would come back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLostIgloos"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    restoreHomeLostIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloos that are still lost. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLostIgloos"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getHomeHttps: {

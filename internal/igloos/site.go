@@ -22,7 +22,8 @@ import (
 // whose cluster has the igloos' backups but none of their containers. Each
 // igloo's newest backup becomes its archive, and the provisioner restores it as
 // it resumes an archived igloo: placed, sized, behind its firewall, and waiting
-// for capacity in the admission queue. iglu-admin dr drives this.
+// for capacity in the admission queue. iglu-admin dr drives this. At home the
+// page Backups does, for igloos that Proxmox does not have (home spec §49.4).
 
 // returnDays is how long an igloo waits for its turn before its owner has to
 // resume it.
@@ -53,6 +54,12 @@ const containerMissing = "container missing"
 // recently used. An igloo whose container is on this cluster needs nothing, so
 // at the site it came from this changes nothing.
 func (s *Service) SiteIgloos(ctx context.Context) ([]SiteIgloo, error) {
+	return s.siteIgloos(ctx, false)
+}
+
+// siteIgloos is SiteIgloos. With anyStorage, a storage that the cluster does
+// not have is one without backups, and not an error.
+func (s *Service) siteIgloos(ctx context.Context, anyStorage bool) ([]SiteIgloo, error) {
 	guests, err := s.pve.Resources(ctx, "vm")
 	if err != nil {
 		return nil, err
@@ -67,12 +74,13 @@ func (s *Service) SiteIgloos(ctx context.Context) ([]SiteIgloo, error) {
 			return nil, err
 		}
 	}
+	unread := func(err error) bool { return err != nil && !(anyStorage && errors.Is(err, errNoStorage)) }
 	backups, via, err := s.backupsOn(ctx, storage)
-	if err != nil {
+	if unread(err) {
 		return nil, err
 	}
 	archives, _, err := s.backupsOn(ctx, archive)
-	if err != nil {
+	if unread(err) {
 		return nil, err
 	}
 	there := map[string]bool{}
@@ -127,6 +135,18 @@ func (s *Service) SiteIgloos(ctx context.Context) ([]SiteIgloo, error) {
 	return out, nil
 }
 
+// Lost is SiteIgloos for a home, on a server that runs: without the igloos that
+// need nothing, and those that it works on, which may have no container yet. The
+// Proxmox server may be a new one, whose storages have other names.
+func (s *Service) Lost(ctx context.Context) ([]SiteIgloo, error) {
+	list, err := s.siteIgloos(ctx, true)
+	return slices.DeleteFunc(list, func(ig SiteIgloo) bool {
+		return ig.Backup == nil && ig.Why == "" || ig.Status != "archived" && !slices.Contains(recoverable, ig.Status)
+	}), err
+}
+
+var errNoStorage = errors.New("no node of this cluster has the storage")
+
 // backupsOn lists every backup on storage, newest first, and names the node
 // they were read through: the first of those with the storage that answers.
 func (s *Service) backupsOn(ctx context.Context, storage string) ([]Backup, string, error) {
@@ -137,7 +157,7 @@ func (s *Service) backupsOn(ctx context.Context, storage string) ([]Backup, stri
 	if err != nil {
 		return nil, "", err
 	}
-	err = fmt.Errorf("no node of this cluster has the storage %s", storage)
+	err = fmt.Errorf("%w %s", errNoStorage, storage)
 	for _, r := range all {
 		if r.Storage != storage {
 			continue
@@ -180,7 +200,7 @@ func (s *Service) BringBack(ctx context.Context, igloos []SiteIgloo, all bool, b
 					return err
 				}
 			}
-			if err := event(ctx, q, ig.ID, "moved", map[string]any{"what": "the old site to this one, as its backup of " + taken, "backup": ig.Backup.Volid}); err != nil {
+			if err := event(ctx, q, ig.ID, "moved", map[string]any{"what": "where it was lost, as its backup of " + taken, "backup": ig.Backup.Volid}); err != nil {
 				return err
 			}
 			ev := by
@@ -206,7 +226,7 @@ func (s *Service) BringBack(ctx context.Context, igloos []SiteIgloo, all bool, b
 		}
 		s.tell(ctx, ig.ID, func(name string) notify.Notice {
 			return notify.Notice{Kind: notify.IglooMoved, Severity: "warning", Title: name + " comes back from a backup",
-				Body: "Iglu moved to its recovery site. This igloo comes back as it was on " + taken + ": later changes and its save points are lost, unless they were pushed to a repository. " + how}
+				Body: "This igloo was lost, and comes back as it was on " + taken + ": later changes and its save points are lost, unless they were pushed to a repository. " + how}
 		})
 	}
 	return started, resting, nil
