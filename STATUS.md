@@ -5,12 +5,12 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
 
 **Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
-**Next task:** a nightly check of Iglu on a real Proxmox ([#415](https://github.com/mchrisgm/iglu-code/issues/415), [#417](https://github.com/mchrisgm/iglu-code/issues/417)). What waits for
-other real systems is under "Known gaps" and "Blockers".
+**Next task:** none that needs only code. `make test-proxmox` runs every night; what waits for other
+real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
-- [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall, and the gateway's rules work with that firewall on (§7, §12.1, D-973, D-974).
+- [#443](https://github.com/mchrisgm/iglu-code/pull/443) Iglu works on a real Proxmox VE 9, and CI takes an igloo through its life on one every night; part of [#415](https://github.com/mchrisgm/iglu-code/issues/415) and [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12, §15.3, D-975).
 
 ## Merged pull requests
 
@@ -285,6 +285,7 @@ other real systems is under "Known gaps" and "Blockers".
 - [#440](https://github.com/mchrisgm/iglu-code/pull/440) Another Entra or GitHub client ID suspends nobody; closes [#434](https://github.com/mchrisgm/iglu-code/issues/434) (§4, §34.3, D-972).
 - [#438](https://github.com/mchrisgm/iglu-code/pull/438) CI builds and starts the collaboration image; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417).
 - [#441](https://github.com/mchrisgm/iglu-code/pull/441) The tour's browser test waits for the last save.
+- [#442](https://github.com/mchrisgm/iglu-code/pull/442) Iglu tries at each start whether Proxmox enforces an igloo's firewall, and the gateway's rules work with that firewall on (§7, §12.1, D-973, D-974).
 
 ## P0 order of work
 
@@ -1158,13 +1159,13 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 
 **Not tried against the real service**
 
-- Deleting backups and the `VM.Backup` privilege are checked against the Proxmox API schema
-  and the `pve-storage` source, and `keyctl` against the `pve-container` source.
+- Deleting backups is checked against the Proxmox API schema and the `pve-storage` source, and
+  `keyctl` against the `pve-container` source.
 - Reading a person's manager with only `User.Read` ([#27](https://github.com/mchrisgm/iglu-code/issues/27)): Graph documents `User.Read.All`; a
   refusal leaves people without a manager and does not stop sign-in. Step-up with
   `prompt=login` ([#38](https://github.com/mchrisgm/iglu-code/issues/38)).
 
-- What P2 added, on a real Proxmox: virtual machines, graphics cards, Windows templates
+- What `make test-proxmox` leaves out (D-975): several nodes, moving igloos, and of what P2 added virtual machines, graphics cards, Windows templates
   ([#415](https://github.com/mchrisgm/iglu-code/issues/415)), live collaboration ([#417](https://github.com/mchrisgm/iglu-code/issues/417)), SMB drives inside a virtual machine, the archive,
   exports and restore drills; and ServiceNow and Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)).
 - What P3 added, with any provider but authentik (D-969). Google Workspace is left for

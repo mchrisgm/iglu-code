@@ -71,6 +71,16 @@ func overTLS(t *testing.T, listen, to string) *httptest.Server {
 	return s
 }
 
+// authoritiesFile holds the certificate of a server made by overTLS, for Iglu to trust.
+func authoritiesFile(t *testing.T, s *httptest.Server) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // call sends body as JSON, decodes the answer into out, and fails the test
 // unless the answer is a success.
 func call(t *testing.T, client *http.Client, method, address string, header http.Header, body, out any) {
@@ -336,17 +346,22 @@ func openBao(t *testing.T, signingKey string) (roleID, secretID string) {
 	return role.Data.Role_id, secret.Data.Secret_id
 }
 
-// startIglu runs the built server as a firm without Microsoft would.
-func startIglu(t *testing.T, database, address, authorities, roleID, secretIDFile string, vault *httptest.Server) {
-	server := exec.CommandContext(context.WithoutCancel(t.Context()), "../../bin/iglu-server")
-	server.Env = []string{
+// environment is what Iglu starts with at a firm without Microsoft.
+func environment(t *testing.T, database, address, authorities string) []string {
+	return []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "SSL_CERT_FILE=" + authorities,
 		"IGLU_DATABASE_URL=" + database, "IGLU_ENC_KEYS=k1:MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
-		"IGLU_BASE_URL=" + address, "IGLU_WORKSPACE_DOMAIN=ws.iglu.test", "TRUSTED_PROXY_CIDRS=127.0.0.1/32", "REQUIRE_FOUR_EYES=false",
+		// httptest's certificate and client know this domain.
+		"IGLU_BASE_URL=" + address, "IGLU_WORKSPACE_DOMAIN=example.com", "TRUSTED_PROXY_CIDRS=127.0.0.1/32", "REQUIRE_FOUR_EYES=false",
 		"COMPANY_PROVIDER=oidc", "LOGIN_PROVIDERS=oidc,github", "OIDC_NAME=authentik", "OIDC_CLIENT_ID=iglu", "IGLU_OIDC_CLIENT_SECRET=" + throwaway,
 		"OIDC_ISSUER=https://" + authentikAt + "/application/o/iglu/", "ROLE_MAP=admin=oidc:iglu-admins",
-		"IGLU_VAULT_ADDR=" + vault.URL, "IGLU_VAULT_CA_FILE=" + authorities, "IGLU_VAULT_ROLE_ID=" + roleID, "IGLU_VAULT_SECRET_ID_FILE=" + secretIDFile,
 	}
+}
+
+// startIglu runs the built server.
+func startIglu(t *testing.T, env []string) {
+	server := exec.CommandContext(context.WithoutCancel(t.Context()), "../../bin/iglu-server")
+	server.Env = env
 	log := &bytes.Buffer{}
 	server.Stdout, server.Stderr = log, log
 	if err := server.Start(); err != nil {
@@ -381,11 +396,7 @@ func startIglu(t *testing.T, database, address, authorities, roleID, secretIDFil
 
 func TestIgluWithAuthentikAndOpenBao(t *testing.T) {
 	iglu, provider, vault := overTLS(t, "127.0.0.1:0", igluPlain), overTLS(t, authentikAt, authentikPlain), overTLS(t, "127.0.0.1:0", baoPlain)
-	dir := t.TempDir()
-	authorities, secretIDFile := filepath.Join(dir, "ca.pem"), filepath.Join(dir, "secret-id")
-	if err := os.WriteFile(authorities, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: provider.Certificate().Raw}), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	authorities, secretIDFile := authoritiesFile(t, provider), filepath.Join(t.TempDir(), "secret-id")
 	public, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +407,8 @@ func TestIgluWithAuthentikAndOpenBao(t *testing.T) {
 	}
 	idp := newAuthentik(t, iglu.URL+"/auth/callback/oidc")
 	database := storetest.NewDatabase(t)
-	startIglu(t, database, iglu.URL, authorities, roleID, secretIDFile, vault)
+	startIglu(t, append(environment(t, database, iglu.URL, authorities),
+		"IGLU_VAULT_ADDR="+vault.URL, "IGLU_VAULT_CA_FILE="+authorities, "IGLU_VAULT_ROLE_ID="+roleID, "IGLU_VAULT_SECRET_ID_FILE="+secretIDFile))
 	pool, err := pgxpool.New(t.Context(), database)
 	if err != nil {
 		t.Fatal(err)

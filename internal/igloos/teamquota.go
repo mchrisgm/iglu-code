@@ -419,6 +419,9 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 	for _, nd := range nodes {
 		cores, memMB, diskGB = cores+int64(nd.Cores), memMB+nd.MemoryMb, diskGB+nd.StorageGb
 	}
+	if cores == 0 && n.cores > 0 {
+		return &wait{reason: "Waiting for a node that can take it: " + unknownSize + "."}, placement{}, nil
+	}
 	committed, err := q.NodeCommitments(ctx, owner)
 	if err != nil {
 		return nil, placement{}, err

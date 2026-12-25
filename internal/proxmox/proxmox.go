@@ -54,7 +54,8 @@ type API interface {
 	// Resize grows a guest's disk (rootfs, mpN or scsi0) to size, such as "20G".
 	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
 	Start(ctx context.Context, node string, vmid int) (string, error)
-	// Shutdown asks the guest to shut down, and stops it after timeout.
+	// Shutdown asks the guest to shut down, and stops it after timeout. For a
+	// container that is off already it starts no task, and neither does Stop.
 	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
 	// Stop stops the guest at once, without a clean shutdown, and ends
 	// any shutdown task still running for it.
@@ -550,13 +551,23 @@ func (c *Client) Start(ctx context.Context, node string, vmid int) (string, erro
 // Shutdown implements API.
 func (c *Client) Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error) {
 	form := url.Values{"timeout": {strconv.Itoa(int(timeout.Seconds()))}, "forceStop": {"1"}}
-	return c.guestTask(ctx, http.MethodPost, node, vmid, "/status/shutdown", form)
+	return c.off(ctx, node, vmid, "/status/shutdown", form)
+}
+
+// off starts a task that leaves the guest off. Proxmox refuses it for a
+// container that is off, and lists such a one as running for up to 10 seconds.
+func (c *Client) off(ctx context.Context, node string, vmid int, sub string, form url.Values) (string, error) {
+	upid, err := c.guestTask(ctx, http.MethodPost, node, vmid, sub, form)
+	if e := (*Error)(nil); errors.As(err, &e) && strings.TrimSpace(e.Message) == fmt.Sprintf("CT %d not running", vmid) {
+		return "", nil
+	}
+	return upid, err
 }
 
 // Stop implements API: POST status/stop, with overrule-shutdown so a
 // shutdown under way does not hold it up.
 func (c *Client) Stop(ctx context.Context, node string, vmid int) (string, error) {
-	return c.guestTask(ctx, http.MethodPost, node, vmid, "/status/stop", url.Values{"overrule-shutdown": {"1"}})
+	return c.off(ctx, node, vmid, "/status/stop", url.Values{"overrule-shutdown": {"1"}})
 }
 
 // Snapshot implements API.
@@ -640,10 +651,13 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
 	defer cancel()
 	path := "/nodes/" + url.PathEscape(node) + "/tasks/" + url.PathEscape(upid) + "/status"
+	// A task that ends with warnings is done, but Proxmox also only warns when it
+	// deletes a guest and a disk of it stays.
+	deletes := strings.HasSuffix(strings.Split(upid, ":")[5], "destroy")
 	err = c.until(ctx, upid, "still running after the wait", func() (bool, error) {
 		var st struct{ Status, ExitStatus string }
 		err := c.call(ctx, http.MethodGet, path, nil, &st)
-		if err == nil && st.Status == "stopped" && st.ExitStatus != "OK" {
+		if err == nil && st.Status == "stopped" && st.ExitStatus != "OK" && (deletes || !strings.HasPrefix(st.ExitStatus, "WARNINGS: ")) {
 			err = &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
 		}
 		return st.Status == "stopped", err

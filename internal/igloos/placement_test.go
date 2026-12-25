@@ -37,6 +37,11 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 		t.Errorf("place = %+v %q", p, wait)
 	}
 
+	// Proxmox hides the size of a node from a token that may not audit it.
+	if _, wait := place([]nodeLoad{node("a", 0, 0, func(n *nodeLoad) { n.MemoryMb = 0 })}, small, "tank", 3, 1, now); !strings.Contains(wait, "may not audit nodes") {
+		t.Errorf("a node of unknown size: %q", wait)
+	}
+
 	// Spreading: equal shares go to the node with fewer of the owner's igloos.
 	even := []nodeLoad{node("a", 16, 8, func(n *nodeLoad) { n.mine = 2 }), node("b", 16, 8, nil)}
 	if p, _ := place(even, small, "tank", 3, 1, now); p.node != "b" {

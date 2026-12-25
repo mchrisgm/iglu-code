@@ -593,6 +593,9 @@ func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string
 	if c.Template {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "you can't start a CT if it's a template"}
 	}
+	if status == "stopped" && c.Status == status && !c.VM {
+		return "", nil
+	}
 	if status == "running" && c.Status != "running" {
 		c.started = time.Now()
 	}

@@ -8,7 +8,8 @@ disk or the node.
 ## Turning it on
 
 1. In Proxmox, add a storage that holds backups (`content` includes `backup`), such as a
-   Proxmox Backup Server datastore, reachable from every node.
+   Proxmox Backup Server datastore, reachable from every node. Use it, or a namespace of it, for
+   Iglu alone: Iglu's token can delete every backup there.
 2. Use a Proxmox Backup Server storage with **client-side encryption** (spec §15.3): in
    Datacenter → Storage, open the PBS storage and, under **Encryption**, create or upload
    a key. Keep a copy of the key outside the cluster ([Encryption
@@ -32,14 +33,12 @@ one job per schedule, hour of the window and retention, named like `iglu-daily-2
 (daily, hour 2, keeping 7 daily, 4 weekly and 3 monthly), holding the igloos that belong
 there. It changes a job only when its contents change,
 and deletes `iglu-*` jobs it no longer needs; it never touches other jobs. A new igloo
-joins a job within 10 minutes. The API token needs the backup storage and `Sys.Modify`
-on `/` (not propagated) to manage the jobs; `scripts/create-proxmox-role.sh` grants both when
+joins a job within 10 minutes. `scripts/create-proxmox-role.sh` gives the API token what this needs when it is
 given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
 A backup is a copy of an igloo that stays. [The archive](archive.md) is where long saved igloos move to.
 
-Listing, restoring and removing backups need `VM.Backup` on the igloos and
-`Datastore.AllocateSpace` on the backup storage. Without `VM.Backup` Proxmox does not
+Listing, restoring and removing backups also need `VM.Backup` on the igloos. Without `VM.Backup` Proxmox does not
 refuse: it lists no backups, and **Admin → Backups** says so. A token made before the
 script granted it needs the script run again, with the same arguments.
 

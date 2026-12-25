@@ -33,12 +33,10 @@ Prepare the second site and keep it ready. Without these, recovery takes days in
   [`iglu-hostd`](admin/iglu-hostd.md) on them with certificates from the same CA.
 - **A Proxmox Backup Server** that receives the first one's backups, added to that cluster as a storage
   **with the same encryption key**: [A second site](admin/platform-backups.md#a-second-site).
-- **An API token** for that cluster. Pass the backup storage as the fourth and the fifth argument,
-  because Proxmox shows a backup whose container does not exist only to a token with
-  `Datastore.Allocate`:
+- **An API token** for that cluster, with the backup storage as the fourth argument:
 
   ```sh
-  scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs-dr pbs-dr
+  scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs-dr
   ```
 
 - **Postgres** that follows the first site's: [A second site](admin/platform-backups.md#a-second-site).
@@ -181,8 +179,6 @@ cluster that has little room at the start.
    backups](admin/platform-backups.md).
 6. Tell people it is open, and that igloos without a backup are gone. Those show **container missing**;
    their owners delete them.
-7. When no igloo waits in the archive any more, take the token's extra right on the backup storage away:
-   `pveum acl delete /storage/pbs-dr --users iglu@pve --roles IgluArchive`.
 
 An archive that an igloo rests in is kept for `saving.archive_retention_days`, counted from the day of
 the recovery.
