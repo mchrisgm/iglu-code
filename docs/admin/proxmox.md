@@ -40,7 +40,8 @@ igloos use an SDN VNet instead of a plain bridge, grant the role on
 
 A second role, `IgluNodes`, gives `Sys.Audit` on `/nodes`. Proxmox shows how large and how busy a node is
 only with it, and without that every igloo waits for a node whose size Iglu knows. It lets the
-token look at the nodes, such as at their disks and tasks, and change nothing.
+token read the nodes and change nothing. That covers their disks, tasks and firewall rules, and the configuration of every guest on
+them, also outside the pool, without passwords and keys.
 
 `VM.Migrate` moves igloos off a node that is drained. `VM.Config.Cloudinit` and
 `VM.GuestAgent.Audit` are for virtual machines: the first gives them their address, the second
@@ -65,7 +66,7 @@ For [full exports](exports.md#set-up-the-storage) of igloos, pass their storage 
 same role, for the same reason, and must be a storage that holds nothing else.
 
 For [data sources](data-sources.md) that igloos reach directly, such as databases and
-network drives, run it with `IGLU_DATA=1` in front. A third role, `IgluDataSources`, gives
+network drives, run it with `IGLU_DATA=1` in front. A role `IgluDataSources` gives
 `Sys.Audit` and `Sys.Modify` on `/` without propagation: Proxmox checks those to read and
 change the cluster's IPSets, where Iglu keeps the addresses igloos may reach
 (`iglu_services`). They also cover the rest of the cluster firewall and the backup jobs, so

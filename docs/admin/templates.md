@@ -86,7 +86,7 @@ igloos download their languages at first start.
 ### Monthly rebuild
 
 Rebuild every flavour once a month, so templates carry the current defaults and Debian
-updates. One line per flavour in `/etc/cron.d/iglu-template-rebuild` on the node, with an
+updates. Set `POOL` too if Iglu's pool is not `iglu`. One line per flavour in `/etc/cron.d/iglu-template-rebuild` on the node, with an
 SSH key that may run the export on the Iglu host:
 
 ```sh

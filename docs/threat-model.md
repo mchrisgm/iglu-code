@@ -47,8 +47,8 @@ flowchart LR
 2. **Igloo to Iglu.** The person in an igloo may be root there, and may run any code, so
    everything from an igloo, its agent included, is treated as coming from that person. Igloos
    reach a separate listener that does very little.
-3. **Iglu to the cluster.** Iglu holds a token limited to its own pool, and a client
-   certificate for `iglu-hostd`, which does a fixed list of things.
+3. **Iglu to the cluster.** Iglu holds a token that changes only its own pool and reads the
+   nodes, and a client certificate for `iglu-hostd`, which does a fixed list of things.
 4. **Iglu to the firm's systems.** Iglu trusts Entra, the firm's OpenID Connect provider and
    GitHub about who someone is and which groups they are in, and the secrets store (Azure Key
    Vault, HashiCorp Vault or OpenBao) for secrets.
@@ -352,5 +352,6 @@ These risks are known and accepted, or need the firm to do something:
 | **Encryption at rest protects disks that are off.** Root on a running node reads every igloo on it, and a check trusts what the node says about itself | Keep the nodes' administrators few; bind disk keys to the TPM ([encryption at rest](admin/storage-encryption.md)) |
 | **Where tickets decide, the ticketing tool's admins can approve anything there.** Iglu refuses the people in a request, but believes the tool about who approved | Let few people administer it; keep the kinds of request that matter most decided in Iglu ([ticketing](admin/ticketing.md#who-decides)) |
 | **Tickets leave Iglu.** Reasons and names of data sources go into a tool with its own readers and its own retention | Map only the fields the process needs; restrict who reads the table or the project |
-| **Iglu's Proxmox token can delete or restore everything on the archive storage and the export storage**, because Proxmox asks for that right once a container is gone, and an archive is an igloo's only copy | Use each for nothing else, and sync them to a second storage that the token cannot reach ([the archive](admin/archive.md), [exports](admin/exports.md#set-up-the-storage)) |
+| **Iglu's Proxmox token can delete or restore everything on the backup, archive and export storages**, because Proxmox asks for that right to plan a backup and once a container is gone, and an archive is an igloo's only copy | Use each for nothing else, and sync them to a second storage that the token cannot reach ([backups](admin/backups.md), [the archive](admin/archive.md), [exports](admin/exports.md#set-up-the-storage)) |
+| **Iglu's Proxmox token can read the configuration of every guest and the firewall rules of the nodes**, without passwords and keys, because Proxmox shows a node's size only with the right to audit it | Keep secrets out of guests' descriptions; use a cluster for Iglu alone if that is too much ([Proxmox](admin/proxmox.md#create-the-api-token)) |
 | **While Iglu is down nobody can sign in, and igloos lose the proxy** | Run [two or more servers](admin/high-availability.md), monitor them, and test restoring them |

@@ -17,6 +17,10 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
+// unknownSize is why no igloo goes on a node whose cores and memory Proxmox
+// leaves out.
+const unknownSize = "size unknown: Iglu's Proxmox token may not audit nodes"
+
 // spot is what placement must match besides size (spec §15.3): the labels
 // the template needs, and where the disk is: the template a new igloo is
 // cloned from, or the node holding a stopped igloo's disk.
@@ -104,7 +108,7 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 		case !nd.LastSeen.Valid || now.Sub(nd.LastSeen.Time) > offlineAfter || !nd.Online:
 			reason = "offline"
 		case nd.Cores == 0 || nd.MemoryMb == 0:
-			reason = "size unknown: Iglu's Proxmox token may not audit nodes"
+			reason = unknownSize
 		case nd.State != "active":
 			reason = nd.State
 		case missing(nd.Labels, n.labels) != "":

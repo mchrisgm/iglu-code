@@ -268,7 +268,12 @@ func TestATaskWithWarningsIsDone(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"WARNINGS: 1"}}`)
 	})
 	if err := c.Wait(context.Background(), "UPID:pve1:1:1:1:vzstart:20001:iglu@pve!api:"); err != nil {
-		t.Fatal(err)
+		t.Error(err)
+	}
+	for _, kind := range []string{"vzdestroy", "qmdestroy"} { // a disk may still be there
+		if err := c.Wait(context.Background(), "UPID:pve1:1:1:1:"+kind+":20001:iglu@pve!api:"); err == nil {
+			t.Errorf("%s with warnings is done", kind)
+		}
 	}
 }
 

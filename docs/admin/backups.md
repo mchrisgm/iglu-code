@@ -8,7 +8,8 @@ disk or the node.
 ## Turning it on
 
 1. In Proxmox, add a storage that holds backups (`content` includes `backup`), such as a
-   Proxmox Backup Server datastore, reachable from every node.
+   Proxmox Backup Server datastore, reachable from every node. Use it, or a namespace of it, for
+   Iglu alone: Iglu's token can delete every backup there.
 2. Use a Proxmox Backup Server storage with **client-side encryption** (spec §15.3): in
    Datacenter → Storage, open the PBS storage and, under **Encryption**, create or upload
    a key. Keep a copy of the key outside the cluster ([Encryption
