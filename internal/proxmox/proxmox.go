@@ -640,10 +640,13 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
 	defer cancel()
 	path := "/nodes/" + url.PathEscape(node) + "/tasks/" + url.PathEscape(upid) + "/status"
+	// A task that ends with warnings is done, but Proxmox also only warns when it
+	// deletes a guest and a disk of it stays.
+	deletes := strings.HasSuffix(strings.Split(upid, ":")[5], "destroy")
 	err = c.until(ctx, upid, "still running after the wait", func() (bool, error) {
 		var st struct{ Status, ExitStatus string }
 		err := c.call(ctx, http.MethodGet, path, nil, &st)
-		if err == nil && st.Status == "stopped" && st.ExitStatus != "OK" {
+		if err == nil && st.Status == "stopped" && st.ExitStatus != "OK" && (deletes || !strings.HasPrefix(st.ExitStatus, "WARNINGS: ")) {
 			err = &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
 		}
 		return st.Status == "stopped", err

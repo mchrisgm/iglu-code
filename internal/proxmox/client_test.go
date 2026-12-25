@@ -262,6 +262,21 @@ func TestWaitLooksPastAShortOutage(t *testing.T) {
 	}
 }
 
+// Proxmox starts a container without nesting, and warns that systemd may need it.
+func TestATaskWithWarningsIsDone(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"WARNINGS: 1"}}`)
+	})
+	if err := c.Wait(context.Background(), "UPID:pve1:1:1:1:vzstart:20001:iglu@pve!api:"); err != nil {
+		t.Error(err)
+	}
+	for _, kind := range []string{"vzdestroy", "qmdestroy"} { // a disk may still be there
+		if err := c.Wait(context.Background(), "UPID:pve1:1:1:1:"+kind+":20001:iglu@pve!api:"); err == nil {
+			t.Errorf("%s with warnings is done", kind)
+		}
+	}
+}
+
 func TestAFailedTaskIsAnError(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"command 'lxc-start' failed: exit code 1"}}`)
