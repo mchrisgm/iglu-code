@@ -65,6 +65,7 @@ const CABundles = page(() => import('./pages/CABundles'), 'CABundles')
 const SecretPage = page(() => import('./pages/Secrets'), 'SecretPage')
 const Secrets = page(() => import('./pages/Secrets'), 'Secrets')
 const FirstStart = page(() => import('./pages/FirstStart'), 'FirstStart')
+const Https = page(() => import('./pages/HomeHttps'), 'Https')
 const HomeSettings = page(() => import('./pages/HomeSettings'), 'HomeSettings')
 const SetupWizard = page(() => import('./pages/SetupWizard'), 'SetupWizard')
 const SharedViewer = page(() => import('./pages/SharedViewer'), 'SharedViewer')
@@ -145,6 +146,7 @@ function App() {
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/mock/sign-in" element={<MockSignIn />} />
       <Route path="/break-glass" element={<BreakGlass />} />
+      <Route path="/https" element={<Suspense fallback={<Skeleton label="Opening the page" />}><Https /></Suspense>} />
       <Route
         path="/set-up/:page?"
         element={

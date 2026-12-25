@@ -338,6 +338,52 @@ test('apps and websites of an igloo open without a domain, each on a port of its
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })
 
+test('HTTPS with a certificate of Iglu’s own: made, trusted by a device, and then the only way in', async ({ page, browser, iglu }, info) => {
+  await iglu({ IGLU_DEMO: 'home', IGLU_HOME_PORTS: '8800-8809' })
+  const secure = 'https://localhost:8787'
+  await enter(page)
+  await page.goto('/home-settings/https')
+  await page.getByRole('button', { name: 'Make a certificate' }).click()
+  await expect(page.getByText('The certificate is ready.')).toBeVisible()
+  await page.getByLabel('This device is').selectOption({ label: 'Mac' })
+  await expect(page.getByText('Always Trust')).toBeVisible()
+  await look(page, info, 'https')
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download certificate' }).click()])
+  expect(file.suggestedFilename()).toBe('iglu.crt')
+  await page.getByRole('button', { name: 'Continue with HTTPS' }).click()
+  await expect(page.getByRole('alert')).toContainText('does not trust the certificate yet')
+
+  // A device that trusts the certificate goes on, and enters the passcode over HTTPS.
+  const trusting = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: secure, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(`${info.testId} trusting`) } })
+  const trusted = await trusting.newPage()
+  await trusted.goto('http://localhost:8787/https?to=/home-settings/https')
+  await expect(trusted).toHaveURL(/^https:.*sign-in/)
+  await type(trusted, passcode)
+  await expect(trusted.getByText('This device uses HTTPS.')).toBeVisible()
+  await expect(trusted.getByText('http://localhost:8787/https')).toBeVisible()
+  await trusted.getByRole('switch', { name: 'Use HTTPS only' }).click()
+  await expect(trusted.getByText('Iglu now takes HTTPS only.')).toBeVisible()
+  await look(trusted, info, 'https-only')
+  await trusted.goto('/')
+  await trusted.getByRole('button', { name: 'Skip for now' }).click()
+  const [code] = await Promise.all([
+    trusted.waitForEvent('popup'),
+    trusted.getByRole('listitem').filter({ has: trusted.getByRole('heading', { name: 'home-dashboard' }) }).getByRole('link', { name: /^Open/ }).click(),
+  ])
+  await expect(code.getByRole('heading', { level: 1 })).toBeVisible()
+  expect(code.url()).toMatch(/^https:\/\/localhost:880\d\//)
+
+  // Over plain HTTP, that device is taken to the same page over HTTPS, and one that does not trust it gets the steps.
+  await trusted.goto('http://localhost:8787/jobs')
+  await expect(trusted).toHaveURL(`${secure}/jobs`)
+  await expect(trusted.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible()
+  await page.goto('/jobs')
+  await expect(page.getByRole('heading', { level: 1, name: 'Open Iglu with HTTPS' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Download certificate' })).toBeVisible()
+  await look(page, info, 'https-device')
+  await trusting.close()
+})
+
 test('an AI assistant asks for the passcode, and then does in a home what its owner can', async ({ page, request, iglu }, info) => {
   await iglu({ IGLU_DEMO: 'home' })
   // It opens a browser that Iglu has not met: the request waits behind the passcode.
@@ -428,7 +474,7 @@ test('every page that a home offers opens, and none speaks of a firm’s people'
   page.on('response', (r) => {
     if (r.status() >= 400) failed.push(`${page.url()}: ${r.status()} ${r.url()}`)
   })
-  const own = ['/', '/projects', '/repos', '/jobs', '/usage', '/learn', '/help', '/profile', '/notifications', '/home-settings', '/home-settings/passcode', '/home-settings/proxmox', '/home-settings/github']
+  const own = ['/', '/projects', '/repos', '/jobs', '/usage', '/learn', '/help', '/profile', '/notifications', '/home-settings', '/home-settings/passcode', '/home-settings/https', '/home-settings/proxmox', '/home-settings/github']
   for (const [i, path] of [...own, ...advanced].entries()) {
     // Requests are limited for each address.
     if (i % 5 === 0) await context.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(`${info.testId} ${i}`) })

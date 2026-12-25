@@ -5,6 +5,7 @@ import { ErrorState, Skeleton } from '../components'
 import { adminSections, opens } from './adminNav'
 import { FeatureSwitches } from './FeatureSwitches'
 import { GitHubSettings, ProxmoxSettings } from './HomeConnections'
+import { HttpsSettings } from './HomeHttps'
 import { PasscodeSettings } from './HomePasscode'
 import { advancedGroups, type HomeFeature } from './homeView'
 import { useLoad } from './useLoad'
@@ -24,6 +25,8 @@ export function HomeSettings() {
       return <ProxmoxSettings />
     case 'github':
       return <GitHubSettings />
+    case 'https':
+      return <HttpsSettings />
     case 'advanced':
       return <Advanced me={me} />
     default:
