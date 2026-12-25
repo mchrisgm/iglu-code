@@ -189,7 +189,7 @@ func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Cal
 	w := &agent.Windows{
 		Machine: m, Broker: srv.Broker,
 		Public: agentapi.WindowsPublic, Run: agentapi.WindowsRun, Home: agentapi.WindowsHome, State: srv.Dir,
-		Desktop: net.JoinHostPort("127.0.0.1", "3389"),
+		Desktop: net.JoinHostPort("127.0.0.1", "3389"), Publishes: agent.CanPublish(),
 	}
 	srv.Runtimes = agent.WindowsRuntimes(iglu, srv.Dir, client(0), w)
 	w.Languages = srv.Runtimes.Root

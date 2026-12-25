@@ -201,6 +201,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
 	mux.HandleFunc("POST /settings-sync/extension", s.installExtension)
 	mux.HandleFunc("POST /dotfiles", s.dotfiles)
+	mux.HandleFunc("GET /gpu", s.gpu)
 	if s.Windows != nil {
 		s.Windows.routes(s, mux)
 	} else {
@@ -246,7 +247,6 @@ func (s *Server) linuxRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hooks/apply", s.applyHooks)
 	mux.HandleFunc("POST /collab", s.setCollab)
 	mux.HandleFunc("POST /collab/connect", s.collabConnect)
-	mux.HandleFunc("GET /gpu", s.gpu)
 	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /shared/log", s.sharedLog)
 	mux.HandleFunc("POST /commands/start", s.startCommand)

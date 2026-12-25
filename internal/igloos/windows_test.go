@@ -1,7 +1,9 @@
 package igloos
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"net/http"
@@ -324,5 +326,76 @@ func TestAWindowsTemplateShipsItsDesktop(t *testing.T) {
 		if ok, err := f.MayUseTemplate(ctx, f.owner, c.rights, "windows-11"); err != nil || ok != c.want {
 			t.Errorf("%s: may use = %v, %v", name, ok, err)
 		}
+	}
+}
+
+// A Windows igloo becomes a team template too. Its node does not read its disk,
+// which a person made: it looks up the list of parts that the copy gave.
+func TestAWindowsIglooBecomesATeamTemplate(t *testing.T) {
+	ctx := context.Background()
+	x := publishingOf(t, true)
+	x.agents(t, testKey)
+	x.mode = "auto"
+	parts := json.RawMessage(`{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": [{"name": "log4j-core"}]}`)
+	x.agent.in = &agentapi.Contents{Programs: []agentapi.Installed{{Name: "DBeaver", Version: "26.0"}}, Pip: []agentapi.Installed{{Name: "polars", Version: "1.32"}}, SBOM: parts}
+	x.agent.look = func() {
+		if c, _ := x.fake.Container(x.containers(t)[0].VMID); !c.VM || c.Status != "running" {
+			t.Errorf("the copy is %+v", c)
+		}
+	}
+	id := x.ask(t, x.draft("research-desk", x.quants)).ID
+	x.work(t)
+
+	got := x.reload(t, id)
+	var m Manifest
+	if got.Status != "published" || json.Unmarshal(got.ManifestJson, &m) != nil || len(m.Dpkg) != 1 || m.Dpkg[0].Name != "DBeaver" || len(m.Pip) != 1 || bytes.Contains(got.CleanJson, []byte("log4j")) {
+		t.Fatalf("it is %s (%s, %s) with %s, cleaned %s", got.Status, got.Detail, got.ScanProblem, got.ManifestJson, got.CleanJson)
+	}
+	made, err := x.Templates(ctx)
+	i := slices.IndexFunc(made, func(l LatestTemplate) bool { return l.Scope == "team" })
+	if err != nil || i < 0 || made[i].Kind != KindWindowsVM {
+		t.Fatalf("the templates are %+v, %v", made, err)
+	}
+	left := x.containers(t)
+	if len(left) != 1 || !bool(left[0].Template) || left[0].Type != "qemu" {
+		t.Errorf("on the cluster: %+v", left)
+	}
+	for _, c := range []struct {
+		rights TemplateRights
+		want   bool
+	}{{TemplateRights{Windows: []string{x.igloo.TemplateID}}, true}, {TemplateRights{Allowed: []string{x.igloo.TemplateID}}, false}} {
+		if may, err := x.MayUseTemplate(ctx, x.owner, c.rights, made[i].ID); err != nil || may != c.want {
+			t.Errorf("with %+v it may be used: %v, %v", c.rights, may, err)
+		}
+	}
+	x.p.svc.Now = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	if err := x.p.rescanTemplates(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if asked := x.host.SBOMs; len(asked) != 2 || slices.ContainsFunc(asked, func(b json.RawMessage) bool { return !bytes.Contains(b, []byte("log4j")) }) {
+		t.Errorf("the node was asked to look up %d lists: %s", len(asked), asked)
+	}
+}
+
+// Its owners decide when a Windows copy could not say what is in it, and an
+// agent from before says that its template is too old.
+func TestAWindowsCopyThatSaysNothingIsNotPublishedByItself(t *testing.T) {
+	x := publishingOf(t, true)
+	x.agents(t, testKey)
+	x.mode = "auto"
+	x.agent.in = &agentapi.Contents{}
+	id := x.ask(t, x.draft("research-desk", x.quants)).ID
+	x.work(t)
+	if got := x.reload(t, id); got.Status != "waiting" || !strings.Contains(got.ScanProblem, "nothing to scan") {
+		t.Errorf("it is %s (%s)", got.Status, got.ScanProblem)
+	}
+	if _, err := x.WithdrawPublishing(context.Background(), id.String(), by(x.owner)); err != nil {
+		t.Fatal(err)
+	}
+	x.agent.err = &agentapi.Refused{Status: http.StatusNotFound}
+	id = x.ask(t, x.draft("another", x.quants)).ID
+	x.work(t)
+	if got := x.reload(t, id); got.Status != "failed" || !strings.Contains(got.Detail, "build the Windows template again") {
+		t.Errorf("it is %s (%s)", got.Status, got.Detail)
 	}
 }

@@ -90,7 +90,9 @@ FOR UPDATE OF p;
 UPDATE template_publishes SET cert_fingerprint = @cert_fingerprint, control_sealed = @control_sealed WHERE id = @id;
 
 -- name: SetPublishCleaned :exec
-UPDATE template_publishes SET clean_json = @clean_json, enrol_key_hash = @enrol_key_hash WHERE id = @id;
+-- The copy of a Windows igloo says itself what is in it.
+UPDATE template_publishes SET clean_json = @clean_json, enrol_key_hash = @enrol_key_hash,
+    manifest_json = sqlc.narg(manifest_json), sbom_json = sqlc.narg(sbom_json) WHERE id = @id;
 
 -- name: ForgetPublishCopy :exec
 UPDATE template_publishes SET copy_vmid = NULL, node = '', ip = NULL, mac = NULL, booted_at = NULL, cert_fingerprint = '', control_sealed = NULL WHERE id = @id;
@@ -124,10 +126,10 @@ DELETE FROM template_publishes WHERE status IN ('denied', 'withdrawn', 'failed')
 -- A publishing becomes a version of its template.
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version, package_manifest_json,
     sbom_ref, sbom_json, vuln_summary_json, scanned_at, apps, node_labels, min_role,
-    scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb, gpu_driver)
+    scope, owner_group_id, author_id, author_groups, based_on_template_id, based_on_version, version_note, disk_gb, gpu_driver, kind)
 SELECT p.template_id, @version, coalesce((SELECT o.name FROM templates o WHERE o.id = p.template_id AND o.deleted_at IS NULL LIMIT 1), p.name), p.description, b.flavour, p.template_vmid, p.id::text, p.enrol_key_hash, b.agent_version, coalesce(p.manifest_json, b.package_manifest_json),
     @sbom_ref, @sbom_json, coalesce(p.vuln_summary_json, '{}'), CASE WHEN p.vuln_summary_json IS NOT NULL THEN p.scanned_at END, b.apps, b.node_labels, b.min_role,
-    'team', p.owner_group_id, p.requested_by, @author_groups::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb, b.gpu_driver
+    'team', p.owner_group_id, p.requested_by, @author_groups::uuid[], p.based_on_template_id, p.based_on_version, p.version_note, p.disk_gb, b.gpu_driver, b.kind
 FROM template_publishes p JOIN templates b ON b.id = p.based_on_template_id AND b.version = p.based_on_version
 WHERE p.id = @id;
 
@@ -152,7 +154,7 @@ SELECT id, name FROM groups WHERE id = ANY(@ids::uuid[]) AND NOT is_builtin ORDE
 -- name: TemplateBase :one
 -- What a template version is made from: itself, or the official version that a
 -- team template came from, and whether either is blocked.
-SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.status, t.package_manifest_json FROM templates t
+SELECT t.id, t.version, t.name, 'blocked' IN (t.status, x.status) AS blocked, t.status, t.package_manifest_json, t.kind FROM templates t
 JOIN templates x ON (t.id, t.version) = CASE x.scope WHEN 'team' THEN (x.based_on_template_id, x.based_on_version) ELSE (x.id, x.version) END
 WHERE x.id = @id AND x.version = @version;
 
@@ -241,7 +243,8 @@ SELECT ((SELECT count(DISTINCT t.id) FROM templates t WHERE t.scope = 'team' AND
 
 -- name: TeamTemplateRescans :many
 -- Team template versions that are due for their nightly scan, longest ago first.
-SELECT id, version, vmid FROM templates
+-- A node looks the list of the parts of a Windows one up, not its disk.
+SELECT id, version, vmid, kind, CASE kind WHEN 'vm_windows' THEN sbom_json END::jsonb AS parts_json FROM templates
 WHERE scope = 'team' AND deleted_at IS NULL AND status <> 'blocked' AND coalesce(rescanned_at, built_at) < @before
 ORDER BY coalesce(rescanned_at, built_at) LIMIT @most;
 

@@ -172,20 +172,19 @@ type Viewed struct {
 // ScanTimeout bounds one scan_template, which runs a scanner and syft.
 const ScanTimeout = 30 * time.Minute
 
-// ScanRequest is scan_template: a team template's container (spec §12.16).
+// ScanRequest is scan_template: a team template's container (spec §12.16), or
+// the list of parts of one that is a virtual machine. The node never mounts a
+// disk whose file system a person could have made.
 type ScanRequest struct {
-	VMID int `json:"vmid"`
+	VMID int             `json:"vmid"`
+	SBOM json.RawMessage `json:"sbom,omitempty"`
 }
 
 // Check says what cannot be used in r, if anything.
 func (r ScanRequest) Check() error { return View{VMID: r.VMID}.Check() }
 
 // TemplatePackage is one installed package.
-type TemplatePackage struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Arch    string `json:"arch,omitempty"`
-}
+type TemplatePackage = agentapi.Installed
 
 // TemplateScan is scan_template's answer. Report is trivy's or grype's own
 // JSON and SBOM is syft's CycloneDX, each empty when the node could not make

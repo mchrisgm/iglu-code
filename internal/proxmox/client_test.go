@@ -556,6 +556,18 @@ func TestMakeTemplateTakesATaskOrNone(t *testing.T) {
 	}
 }
 
+func TestMakeTemplateOfAVirtualMachine(t *testing.T) {
+	var path string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		_, _ = io.WriteString(w, `{"data":null}`)
+	})
+	c.setVM(30001, true)
+	if _, err := c.MakeTemplate(context.Background(), "pve1", 30001); err != nil || path != "/api2/json/nodes/pve1/qemu/30001/template" {
+		t.Errorf("%s, %v", path, err)
+	}
+}
+
 func TestDeleteBackupNamesTheVolumeAndTakesATaskOrNone(t *testing.T) {
 	const upid = "UPID:pve1:0000ABCD:00000001:65000000:imgdel:20000@pbs:iglu@pve!api:"
 	for answer, want := range map[string]string{`"` + upid + `"`: upid, "null": ""} {
