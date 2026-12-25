@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -58,7 +59,7 @@ func TestAWindowsIglooGetsAPasswordNobodySees(t *testing.T) {
 		t.Errorf("firewall %+v", rules)
 	}
 	// It runs its desktop, and nothing that a Linux igloo has.
-	if len(d.apps) != 1 || !slices.Equal(d.apps[0].Apps, []string{"desktop"}) || len(d.sites)+len(d.editor)+len(d.hooks) != 0 {
+	if len(d.apps) != 1 || !slices.Equal(d.apps[0].Apps, []string{"desktop"}) || len(d.sites)+len(d.hooks) != 0 {
 		t.Errorf("apps %+v, %d sites, %d editors, %d checks", d.apps, len(d.sites), len(d.editor), len(d.hooks))
 	}
 }
@@ -161,7 +162,7 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 		}
 	}
 	pass()
-	if len(d.desktops) != 1 || len(d.sites)+len(d.editor)+len(d.hooks) != 0 {
+	if len(d.desktops) != 1 || len(d.sites)+len(d.hooks) != 0 {
 		t.Fatalf("a desktop that lacks nothing was set again: %+v", d.desktops)
 	}
 	d.applied, d.desktop = nil, &agentapi.DesktopState{Missing: []string{agentapi.DesktopPassword, agentapi.DesktopConfig, "newer"}}
@@ -171,6 +172,26 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 	}
 	if got := f.fixes(t, id); !slices.Equal(got, []string{"desktop"}) {
 		t.Errorf("fixes %v", got)
+	}
+}
+
+// The Iglu extension in its VS Code shows the igloo too (spec §12.20). An agent
+// from before that has no such route.
+func TestAWindowsIgloosEditorIsToldAboutIt(t *testing.T) {
+	d := &dialled{}
+	f, id := builtWindows(t, d)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"audit.command_audit": "commands"}' WHERE id = $1`, id)
+	r := NewReconciler(f.Service, testNetwork, generous, notify.New(f.pool))
+	d.editorErr = &agentapi.Refused{Status: http.StatusNotFound}
+	if err := r.Pass(t.Context()); err != nil {
+		t.Fatalf("an older agent: %v", err)
+	}
+	d.editorErr = nil
+	if err := r.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.editor) != 1 || d.editor[0].IglooID != id.String() || d.editor[0].CommandsRecorded { // its screen is
+		t.Errorf("the editor was told %+v", d.editor)
 	}
 }
 
