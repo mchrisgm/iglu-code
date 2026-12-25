@@ -37,14 +37,18 @@ type Sites struct {
 	Root string
 	// Systemctl runs systemctl on iglu-site-* units only.
 	Systemctl func(ctx context.Context, args ...string) ([]byte, error)
+	// Machine runs the units in a Windows igloo, in place of Systemctl. It is nil in
+	// a Linux one.
+	Machine Machine
 	// Listen opens a site's listener; Dial reaches a port on this machine.
 	Listen func(port int) (net.Listener, error)
 	Dial   func(ctx context.Context, port int) (net.Conn, error)
 	// From holds the only addresses the listeners accept.
 	From *Callers
 
-	mu      sync.Mutex
-	running map[string]*served
+	applying sync.Mutex
+	mu       sync.Mutex
+	running  map[string]*served
 }
 
 type served struct {
@@ -105,6 +109,13 @@ func DefaultSites(from *Callers) *Sites {
 			return c, err
 		},
 	}
+}
+
+// WindowsSites serves the sites of a Windows igloo, with its files in state.
+func WindowsSites(from *Callers, state string, m Machine) *Sites {
+	st := DefaultSites(from)
+	st.Root, st.Machine = state, m
+	return st
 }
 
 // sitesState keeps the last request, so a restarted agent serves the same.
@@ -211,14 +222,7 @@ func (st *Sites) Restore(ctx context.Context) {
 
 // apply brings the sites served in line with req and reports their health.
 func (st *Sites) apply(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
-	if err := st.units(ctx, req); err != nil {
-		return agentapi.SitesApplied{}, err
-	}
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return agentapi.SitesApplied{}, err
-	}
-	if _, err := replace(filepath.Join(st.Root, sitesState), raw, 0o600); err != nil {
+	if err := st.processes(ctx, req); err != nil {
 		return agentapi.SitesApplied{}, err
 	}
 	st.mu.Lock()
@@ -265,6 +269,20 @@ func (st *Sites) apply(ctx context.Context, req agentapi.SitesRequest) (agentapi
 	return out, nil
 }
 
+// processes brings the units in line with req and keeps it, one request at a time.
+func (st *Sites) processes(ctx context.Context, req agentapi.SitesRequest) error {
+	st.applying.Lock()
+	defer st.applying.Unlock()
+	if err := st.units(ctx, req); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(req)
+	if err == nil {
+		_, err = replace(filepath.Join(st.Root, sitesState), raw, 0o600)
+	}
+	return err
+}
+
 // listenerOf is what a site's listener depends on: a change restarts it.
 func listenerOf(s agentapi.SiteSpec) [6]any {
 	return [6]any{s.Type, s.Port, s.Relay + s.Static, s.Folder, s.Index, s.NoFallback}
@@ -273,6 +291,9 @@ func listenerOf(s agentapi.SiteSpec) [6]any {
 // units writes, enables and restarts managed processes' units, and removes
 // those of sites no longer served.
 func (st *Sites) units(ctx context.Context, req agentapi.SitesRequest) error {
+	if st.Machine != nil {
+		return st.windowsUnits(req)
+	}
 	dir := filepath.Join(st.Root, unitDir)
 	wanted, changed := map[string]bool{}, []string{}
 	for _, s := range req.Sites {
@@ -320,6 +341,68 @@ func (st *Sites) units(ctx context.Context, req agentapi.SitesRequest) error {
 	return nil
 }
 
+// siteLog is a managed process's output in a Windows igloo, which has no journal.
+func (st *Sites) siteLog(unit string) string { return filepath.Join(st.Root, "sites", unit+".log") }
+
+// maxSiteLog is the most that such a log grows to before it starts again.
+const maxSiteLog = 10 << 20
+
+// windowsUnits is units in a Windows igloo. Iglu calls every pass, so a process
+// starts once the user is signed in.
+func (st *Sites) windowsUnits(req agentapi.SitesRequest) error {
+	var last agentapi.SitesRequest
+	if raw, err := os.ReadFile(filepath.Join(st.Root, sitesState)); err == nil { //nolint:gosec // the agent's own file
+		_ = json.Unmarshal(raw, &last)
+	}
+	old := map[string]*agentapi.SiteProcess{}
+	for _, s := range last.Sites {
+		if s.Process != nil {
+			old["iglu-site-"+s.ID] = s.Process
+		}
+	}
+	for _, s := range req.Sites {
+		if s.Process == nil {
+			continue
+		}
+		unit := "iglu-site-" + s.ID
+		if was := old[unit]; was != nil && !reflect.DeepEqual(was, s.Process) {
+			if err := st.Machine.StopUnit(unit); err != nil {
+				return err
+			}
+		}
+		delete(old, unit)
+		if err := st.windowsUnit(unit, s.Process); err != nil {
+			slog.Warn("a hosted site's process did not start", "unit", unit, "error", err.Error())
+		}
+	}
+	for unit := range old {
+		if err := st.Machine.StopUnit(unit); err != nil {
+			return err
+		}
+		if _, err := remove(st.siteLog(unit)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (st *Sites) windowsUnit(unit string, p *agentapi.SiteProcess) error {
+	name := st.siteLog(unit)
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+	if info, err := os.Stat(name); err == nil && info.Size() > maxSiteLog {
+		if err := os.Truncate(name, 0); err != nil {
+			return err
+		}
+	}
+	log, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600) //nolint:gosec // the agent's own folder, and a checked id
+	if err != nil {
+		return err
+	}
+	return errors.Join(st.Machine.StartUnit(unit, Unit{Args: p.Argv, Dir: onDisk(st.Root, cmp.Or(p.Workdir, workDir)), Env: p.Env, Again: true}, log), log.Close())
+}
+
 // health says whether something answers for the site.
 func (st *Sites) health(ctx context.Context, s agentapi.SiteSpec, errs []error) agentapi.SiteState {
 	for _, err := range errs {
@@ -328,7 +411,7 @@ func (st *Sites) health(ctx context.Context, s agentapi.SiteSpec, errs []error) 
 		}
 	}
 	if s.Type == "static_live" {
-		folder, err := openBelow(filepath.Join(st.Root, devHome), filepath.Join(st.Root, s.Folder))
+		folder, err := openBelow(onDisk(st.Root, devHome), onDisk(st.Root, s.Folder))
 		if err != nil {
 			return agentapi.SiteState{ID: s.ID, Error: "the folder " + s.Folder + " does not exist"}
 		}
@@ -409,12 +492,16 @@ func staticFolder(igloo, folder, index string, fallback bool) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		for _, part := range strings.Split(name, "/") {
-			if strings.HasPrefix(part, ".") {
+			if strings.HasPrefix(part, ".") || shortName(part) {
 				http.NotFound(w, r)
 				return
 			}
 		}
-		root, err := openBelow(filepath.Join(igloo, devHome), filepath.Join(igloo, folder))
+		if _, err := filepath.Localize(cmp.Or(name, ".")); err != nil { // Windows has \ between folders too
+			http.NotFound(w, r)
+			return
+		}
+		root, err := openBelow(onDisk(igloo, devHome), onDisk(igloo, folder))
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -454,6 +541,14 @@ func openFile(root *os.Root, name, index string) (*os.File, fs.FileInfo, error) 
 	return f, fi, nil
 }
 
+// inWork says whether folder, as Iglu names it, is in the work folder.
+func (s *Server) inWork(folder string) bool {
+	if s.Windows != nil {
+		return underWork(folder)
+	}
+	return inDir(folder, s.Work.Dir)
+}
+
 // snapshot streams a live folder for a published snapshot (spec §24.2): its
 // regular files under their paths, skipping dotfiles and symlinks, or a 413
 // before anything is sent when it is over the request's limits.
@@ -461,14 +556,18 @@ func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
 	var req agentapi.SnapshotRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil || !inDir(req.Folder, s.Work.Dir) || req.MaxBytes <= 0 || req.MaxFiles <= 0 {
+	if err := dec.Decode(&req); err != nil || !s.inWork(req.Folder) || req.MaxBytes <= 0 || req.MaxFiles <= 0 {
 		http.Error(w, "the request cannot be read", http.StatusBadRequest)
 		return
 	}
 	home, _ := filepath.EvalSymlinks(filepath.Dir(s.Work.Dir))
-	real, err := filepath.EvalSymlinks(req.Folder)
+	folder := req.Folder
+	if s.Windows != nil {
+		folder = onDisk("", folder)
+	}
+	real, err := filepath.EvalSymlinks(folder)
 	work, _ := filepath.EvalSymlinks(s.Work.Dir)
-	if err != nil || !inDir(real, work) {
+	if err != nil || !inDir(filepath.ToSlash(real), filepath.ToSlash(work)) {
 		http.Error(w, "The folder "+req.Folder+" does not exist in the work folder.", http.StatusUnprocessableEntity)
 		return
 	}

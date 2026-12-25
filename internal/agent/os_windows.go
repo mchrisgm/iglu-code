@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -55,6 +56,24 @@ func changedAt(info fs.FileInfo) time.Time { return info.ModTime() }
 func lchown(*os.Root, string, int, int) error { return nil }
 
 func lchownPath(string, int, int) error { return nil }
+
+func chown(*os.File, int, int) error { return nil }
+
+// shortName is the form of the second name that Windows gives a file: .git is
+// GIT~1 as well.
+var shortName = regexp.MustCompile(`^[^.]{1,6}~[0-9]+(\.[^.]{0,3})?$`).MatchString
+
+// onDisk is where a path that Iglu names is. Iglu names a Linux igloo's, whose
+// home folder has its counterpart in Windows; the rest is under root.
+func onDisk(root, name string) string {
+	if name == devHome {
+		return agentapi.WindowsHome
+	}
+	if rel, ok := inHome(name); ok {
+		return filepath.Join(agentapi.WindowsHome, filepath.FromSlash(rel))
+	}
+	return filepath.Join(root, name)
+}
 
 func deviceOf(string) (uint64, bool) { return 0, false }
 
