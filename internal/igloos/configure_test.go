@@ -443,6 +443,21 @@ func TestAnIglooWhoseFirewallHasNoEffectIsStopped(t *testing.T) {
 	}
 }
 
+// Proxmox applies a new igloo's rules up to ten seconds after its start.
+func TestIgluWaitsForTheFirewall(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	id, _, p := f.enrolled(t, &dialled{})
+	f.firewallWait = time.Minute
+	tries := 0
+	f.Exposed = func(context.Context, netip.Addr) bool { tries++; return tries < 3 }
+	if _, err := p.Next(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" || tries < 3 {
+		t.Errorf("after %d tries: status %s (%s)", tries, status, reason)
+	}
+}
+
 func TestExposedTellsARefusalFromSilence(t *testing.T) {
 	// Nothing listens on port 9 here, and this machine says so.
 	if !Exposed(context.Background(), netip.MustParseAddr("127.0.0.1")) {
