@@ -292,6 +292,7 @@ None.
 - [#444](https://github.com/mchrisgm/iglu-code/pull/444) Guests of live collaboration get their VS Code on Proxmox, and the nightly check lets two people edit one file; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12.18, §12.19, D-976).
 - [#445](https://github.com/mchrisgm/iglu-code/pull/445) A group made while all are read no longer ends the server (§5.1).
 - [#466](https://github.com/mchrisgm/iglu-code/pull/466) The test against authentik starts its first sync itself, and the guide says how (§36, §41.2).
+- [#470](https://github.com/mchrisgm/iglu-code/pull/470) Iglu asks Proxmox itself whether a guest runs before it deletes it, and a restore drill in mock mode goes on when its igloo is deleted (§12.6, §15.1, §15.3, §30).
 
 ## P0 order of work
 
