@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,9 @@ type fakeMachine struct {
 	vars     map[uint32]map[string]string
 	drives   map[string]Drive
 	mapErr   error
+	files    map[string]map[string]string // secret files by folder
+	opens    string                       // the password that opens them
+	newKeys  int                          // how many times they got a new key
 }
 
 func (m *fakeMachine) Account(_ context.Context, _, password string, admin bool) error {
@@ -115,6 +119,14 @@ func (m *fakeMachine) Unmap(_ uint32, letter string) error {
 	return nil
 }
 
+func (m *fakeMachine) SecretFiles(_, password string, newKey bool, dirs map[string]map[string]string) error {
+	m.files, m.opens = dirs, password
+	if newKey {
+		m.newKeys++
+	}
+	return nil
+}
+
 func (m *fakeMachine) Update(context.Context) (agentapi.Patched, error) {
 	return agentapi.Patched{Changed: []agentapi.PackageChange{{Name: "Security update", To: "KB5000001"}}, Restart: true}, nil
 }
@@ -137,7 +149,7 @@ func windowsIgloo(t *testing.T) (*Windows, *fakeMachine, func(path string, in an
 	t.Helper()
 	dir := t.TempDir()
 	m := &fakeMachine{keys: map[string]map[string]any{}, vars: map[uint32]map[string]string{}, drives: map[string]Drive{}}
-	w := &Windows{Machine: m, Public: filepath.Join(dir, "ProgramData/Iglu/public"), Home: filepath.Join(dir, "Users/iglu"), State: filepath.Join(dir, "ProgramData/Iglu/state")}
+	w := &Windows{Machine: m, Public: filepath.Join(dir, "ProgramData/Iglu/public"), Run: filepath.Join(dir, "ProgramData/Iglu/run"), Home: filepath.Join(dir, "Users/iglu"), State: filepath.Join(dir, "ProgramData/Iglu/state")}
 	for _, d := range []string{w.Public, w.Home, w.State} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			t.Fatal(err)
@@ -220,15 +232,14 @@ func TestAWindowsIglooGetsItsSettings(t *testing.T) {
 		"STAGE": "prod", "API_KEY": "s3cret-value",
 		"REQUESTS_CA_BUNDLE":      strings.ReplaceAll(w.Public, "/", `\`) + `\ca.pem`,
 		"NPM_CONFIG_GLOBALCONFIG": filepath.Join(w.Public, "npmrc"),
+		"NETRC":                   strings.ReplaceAll(w.Run, "/", `\`) + `\creds\netrc`,
 	} {
 		if vars[name] != want {
 			t.Errorf("%s is %q, not %q", name, vars[name], want)
 		}
 	}
-	for _, name := range []string{"NETRC", "KEY_FILE"} {
-		if _, there := vars[name]; there {
-			t.Errorf("%s names a file that is not there", name)
-		}
+	if _, there := vars["KEY_FILE"]; there {
+		t.Error("a secret that is a file is a variable too")
 	}
 
 	// Without a proxy nothing goes through one any more, and the file of a
@@ -247,6 +258,67 @@ func TestAWindowsIglooGetsItsSettings(t *testing.T) {
 	}
 	if vars := m.vars[2]; vars["API_KEY"] != "s3cret-value" {
 		t.Error("the secrets went with the settings")
+	}
+}
+
+func TestAWindowsIglooHasSecretsAsFiles(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	w.Desktop, _ = fakeRDP(t)
+	m.signIn(2)
+	secrets := agentapi.Secrets{
+		Secrets: []agentapi.Secret{{Name: "KEY_FILE", Value: "the key", File: true}, {Name: "API_KEY", Value: "s3cret-value"}},
+		Creds:   []agentapi.Cred{{Name: "nuget", Content: "<configuration/>"}, {Name: "cargo", Content: "token"}},
+	}
+	for _, password := range []string{"a-long-password-1!", "a-long-password-2!"} { // at the next start, or when the desktop refused the first
+		if code, body := post("/desktop", agentapi.Desktop{Password: password}); code != http.StatusOK {
+			t.Fatalf("%d %s", code, body)
+		}
+		if code, body := post("/apply-secrets", secrets); code != http.StatusNoContent {
+			t.Fatalf("%d %s", code, body)
+		}
+		if want := (map[string]map[string]string{filepath.Join(w.Run, "personal"): {"KEY_FILE": "the key"}, filepath.Join(w.Run, "creds"): {"nuget": "<configuration/>", "cargo": "token"}}); !reflect.DeepEqual(m.files, want) || m.opens != password {
+			t.Errorf("%s opens the files %v", m.opens, m.files)
+		}
+	}
+	m.newKeys = 0
+	if code, _ := post("/apply-secrets", secrets); code != http.StatusNoContent || m.newKeys != 0 {
+		t.Errorf("%d: the same password got %d new keys", code, m.newKeys)
+	}
+	if code, _ := post("/desktop", agentapi.Desktop{Password: "a-long-password-3!"}); code != http.StatusOK || m.opens != "a-long-password-3!" || len(m.files) != 2 || m.newKeys != 1 {
+		t.Errorf("%d: a new password does not open the files, %s does", code, m.opens)
+	}
+
+	cfg := agentapi.Config{Packages: []agentapi.PackageFile{
+		{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"}, {Path: "/etc/maven/settings.xml", Link: agentapi.CredsDir + "/maven"},
+		{Path: "/.cargo/config.toml", Content: `credential-provider = "cargo:token-from-stdout cat ` + agentapi.CredsDir + `/cargo"`},
+		{Path: agentapi.GradleInit, Content: "new File('" + agentapi.CredsDir + "/gradle')"}, {Path: "/usr/lib/R/etc/Rprofile.site", Content: "options()"},
+	}}
+	if code, body := post("/apply-config", cfg); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	drive, nuget := filepath.Join(w.Public, "../../.."), "Program Files (x86)/NuGet/Config/NuGet.Config"
+	if to, err := os.Readlink(filepath.Join(drive, nuget)); err != nil || to != filepath.Join(w.Run, "creds/nuget") {
+		t.Errorf("NuGet's settings lead to %q, %v", to, err)
+	}
+	creds := strings.ReplaceAll(w.Run, "/", `\\`) + `\\creds\\cargo`
+	if got := readFile(t, filepath.Join(drive, "Users/.cargo/config.toml")); got != `credential-provider = "cargo:token-from-stdout cmd /c type `+creds+`"` {
+		t.Errorf("cargo asks with %s", got)
+	}
+	if got := readFile(t, filepath.Join(w.Home, ".gradle/init.d/iglu.init.gradle")); got != "new File('"+w.Run+"/creds/gradle')" {
+		t.Errorf("Gradle has %s", got)
+	}
+	if vars := m.vars[2]; vars["MAVEN_ARGS"] != "-gs "+strings.ReplaceAll(w.Run, "/", `\`)+`\creds\maven` || vars["R_PROFILE"] != filepath.Join(w.Public, "Rprofile.site") || readFile(t, vars["R_PROFILE"]) != "options()" {
+		t.Errorf("Maven and R have %q, %q", vars["MAVEN_ARGS"], vars["R_PROFILE"])
+	}
+	cfg.Packages[0].Link = agentapi.CredsDir + "/cargo"
+	if code, _ := post("/apply-config", cfg); code != http.StatusBadRequest {
+		t.Errorf("a link to another file: %d", code)
+	}
+	if code, _ := post("/apply-config", agentapi.Config{}); code != http.StatusOK || readFile(t, filepath.Join(w.Home, ".gradle/init.d/iglu.init.gradle")) != "" {
+		t.Error("Gradle's script stayed")
+	}
+	if _, err := os.Lstat(filepath.Join(drive, nuget)); !os.IsNotExist(err) {
+		t.Errorf("NuGet's link stayed: %v", err)
 	}
 }
 

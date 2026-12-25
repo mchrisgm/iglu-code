@@ -30,13 +30,13 @@ import (
 //
 // Everything the user's programs need, such as the proxy, the attached sources
 // and the secrets, reaches them as variables of their session. Those are in a
-// part of the registry that Windows keeps in memory, so no secret is written to
-// the disk that save points and backups copy.
+// part of the registry that Windows keeps in memory, and secrets that are files are
+// encrypted, so save points and backups copy no secret that anyone can read.
 type Windows struct {
 	Machine Machine
-	// Public is agentapi.WindowsPublic, Home the user's own folder and State the
-	// agent's folder.
-	Public, Home, State string
+	// Public is agentapi.WindowsPublic, Run agentapi.WindowsRun, Home the user's
+	// own folder and State the agent's folder.
+	Public, Run, Home, State string
 	// Desktop is the address of the machine's own remote desktop service.
 	Desktop string
 	// Broker asks Iglu for a drive's sign-in (Server.Broker).
@@ -46,11 +46,12 @@ type Windows struct {
 	// its drives do, which waits for file servers. mu guards the fields below,
 	// which are only written with it held.
 	applying, connecting sync.Mutex
+	keyed                string // the password that locks the key of the secret files; under applying
 
 	mu       sync.Mutex
 	password string
 	cfg      agentapi.Config
-	secrets  []agentapi.Secret
+	secrets  agentapi.Secrets
 	sources  []agentapi.DataSource
 	given    map[string]bool   // what Iglu gave since the agent started, of agentapi.DesktopParts
 	drives   map[string]string // what went wrong with drives, by slug
@@ -85,6 +86,10 @@ type Machine interface {
 	// Map connects a drive letter in the session, and Unmap disconnects it.
 	Map(session uint32, d Drive) error
 	Unmap(session uint32, letter string) error
+	// SecretFiles makes each folder hold these files alone, by name, encrypted so
+	// that only the user can read them, on the disk's copies too, with a new key if
+	// newKey. A folder without any goes.
+	SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error
 	// Update installs the security updates there are.
 	Update(ctx context.Context) (agentapi.Patched, error)
 }
@@ -115,7 +120,7 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 		give(w, rw, r, 4<<20, agentapi.DesktopConfig, apply, func(c agentapi.Config) { w.cfg = c })
 	})
 	mux.HandleFunc("POST /apply-secrets", func(rw http.ResponseWriter, r *http.Request) {
-		give(w, rw, r, 1<<20, agentapi.DesktopSecrets, w.applySecrets, func(in agentapi.Secrets) { w.secrets = in.Secrets })
+		give(w, rw, r, 1<<20, agentapi.DesktopSecrets, w.applySecrets, func(in agentapi.Secrets) { w.secrets = in })
 	})
 	mux.HandleFunc("POST /apply-data", func(rw http.ResponseWriter, r *http.Request) {
 		give(w, rw, r, 1<<20, agentapi.DesktopData, w.applyData, func(d agentapi.Data) { w.sources = d.Sources })
@@ -200,7 +205,7 @@ func (w *Windows) secretValues() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	out := []string{w.password}
-	for _, s := range w.secrets {
+	for _, s := range w.secrets.Secrets {
 		out = append(out, s.Value)
 	}
 	return out
@@ -223,6 +228,7 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		w.keep(agentapi.DesktopPassword, func() { w.password = in.Password })
+		err = w.secretFiles(w.secrets) // the last password opens them
 	}
 	w.applying.Unlock()
 	var sum string
@@ -316,12 +322,19 @@ var windowsPackages = map[string]string{
 	"/etc/conda/.condarc":                `ProgramData\conda\.condarc`,
 	"/etc/npmrc":                         `ProgramData\Iglu\public\npmrc`,
 	"/etc/opt/NuGet/Config/NuGet.Config": `Program Files (x86)\NuGet\Config\NuGet.Config`,
+	"/etc/maven/settings.xml":            `ProgramData\Iglu\public\maven.xml`,
+	"/usr/lib/R/etc/Rprofile.site":       `ProgramData\Iglu\public\Rprofile.site`,
+	// cargo reads it for any project below that folder, which only administrators
+	// may change, unlike C:\ itself.
+	"/.cargo/config.toml": `Users\.cargo\config.toml`,
 }
 
 // onWindows puts the places of a Windows igloo into text made for Linux.
 func (w *Windows) onWindows(s string) string {
-	public := filepath.ToSlash(w.Public)
+	public, run := filepath.ToSlash(w.Public), filepath.ToSlash(w.Run)
 	return strings.NewReplacer(
+		"cat "+agentapi.CredsDir+"/cargo", "cmd /c type "+strings.ReplaceAll(run, "/", `\\`)+`\\creds\\cargo`, // in TOML
+		agentapi.CredsDir, run+"/creds",
 		systemCAs, public+"/ca.pem",
 		"/etc/iglu/data/", public+"/data/",
 		"/etc/iglu/data", public+"/data",
@@ -391,18 +404,43 @@ func (w *Windows) packages(cfg agentapi.Config) error {
 	drive := filepath.Join(w.Public, "../../..")
 	for from, to := range windowsPackages {
 		name := filepath.Join(drive, filepath.FromSlash(strings.ReplaceAll(to, `\`, "/")))
-		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == from && p.Link == "" })
+		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == from })
 		var err error
 		if i < 0 {
 			_, err = remove(name)
-		} else {
+		} else if to := cfg.Packages[i].Link; to != "" {
+			if agentapi.PackageLinks[from] != to {
+				return bad{fmt.Errorf("%s may not link to %s", from, to)}
+			}
+			_, err = link(name, filepath.FromSlash(w.onWindows(to)))
+		} else if _, err = unlinked(name); err == nil {
 			_, err = replace(name, []byte(w.onWindows(cfg.Packages[i].Content)), 0o644)
 		}
 		if err != nil {
 			return err
 		}
 	}
+	if err := w.gradle(cfg); err != nil { // the user may have made something else of the folder, as in a Linux igloo
+		slog.Warn("Gradle's init script was not written", "error", err.Error())
+	}
 	return nil
+}
+
+// gradle writes the init script in the user's Gradle home, so through its os.Root (#320).
+func (w *Windows) gradle(cfg agentapi.Config) error {
+	home, err := os.OpenRoot(w.Home)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = home.Close() }()
+	rel, _ := inHome(agentapi.GradleInit)
+	i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == agentapi.GradleInit })
+	if i < 0 {
+		_, err = removeIn(home, rel)
+	} else if err = home.MkdirAll(path.Dir(rel), 0o755); err == nil {
+		_, err = replaceIn(home, rel, []byte(w.onWindows(cfg.Packages[i].Content)), 0o644)
+	}
+	return err
 }
 
 // proxy sends the machine's own services and the user's programs through Iglu's
@@ -485,7 +523,28 @@ func (w *Windows) applySecrets(_ context.Context, in agentapi.Secrets) error {
 	if err := errors.Join(checkSecrets(in.Secrets), checkCreds(in.Creds)); err != nil {
 		return bad{err}
 	}
-	return nil
+	return w.secretFiles(in)
+}
+
+// secretFiles writes the secrets that are files, and the registry sign-ins, where
+// Linux igloos have them under /run/iglu.
+func (w *Windows) secretFiles(in agentapi.Secrets) error {
+	personal, creds := map[string]string{}, map[string]string{}
+	for _, sec := range in.Secrets {
+		if sec.File {
+			personal[sec.Name] = sec.Value
+		}
+	}
+	for _, c := range in.Creds {
+		creds[c.Name] = c.Content
+	}
+	password := w.Password()
+	err := w.Machine.SecretFiles(agentapi.DesktopUser, password, w.keyed != password, map[string]map[string]string{
+		filepath.Join(w.Run, "personal"): personal, filepath.Join(w.Run, "creds"): creds})
+	if err == nil && len(personal)+len(creds) > 0 {
+		w.keyed = password
+	}
+	return err
 }
 
 func (w *Windows) applyData(_ context.Context, in agentapi.Data) error {
@@ -631,19 +690,26 @@ func (w *Windows) vars() map[string]string {
 		switch p.Path {
 		case packageEnv:
 			for _, m := range packageVar.FindAllStringSubmatch(p.Content, -1) {
-				// The registry sign-ins are files in memory, which Windows has no place for.
-				if !strings.HasPrefix(m[2], agentapi.CredsDir) && m[1] != "EXTENSIONS_GALLERY" {
+				if m[1] != "EXTENSIONS_GALLERY" {
 					out[m[1]] = w.path(m[2])
 				}
 			}
 		case "/etc/npmrc":
 			out["NPM_CONFIG_GLOBALCONFIG"] = filepath.Join(w.Public, "npmrc")
+		case "/etc/maven/settings.xml": // where Maven has its own settings depends on who installed it
+			at := filepath.Join(w.Public, "maven.xml")
+			if p.Link != "" {
+				at = w.path(p.Link)
+			}
+			out["MAVEN_ARGS"] = "-gs " + at
+		case "/usr/lib/R/etc/Rprofile.site":
+			out["R_PROFILE"] = filepath.Join(w.Public, "Rprofile.site")
 		}
 	}
 	for _, v := range dataVars(w.sources, dataFiles(w.sources)) {
 		out[v[0]] = w.path(v[1])
 	}
-	for _, sec := range w.secrets {
+	for _, sec := range w.secrets.Secrets {
 		if !sec.File {
 			out[sec.Name] = sec.Value
 		}
