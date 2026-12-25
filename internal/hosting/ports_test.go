@@ -10,6 +10,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -96,8 +97,11 @@ func TestASiteAtHomeIsOnAPortOfItsOwn(t *testing.T) {
 	if got != http.StatusOK || body != "hello" || path != "/page" {
 		t.Fatalf("the owner sees %d %.200s at %s", got, body, path)
 	}
-	if header.Get("Strict-Transport-Security") != "" {
-		t.Error("a site asks for HTTPS, which would shut the browser out of the whole host")
+	if header.Get("Strict-Transport-Security") != "" || header.Get("Clear-Site-Data") != "" {
+		t.Error("a site has the browser want HTTPS, or forget its cookies, on the whole host")
+	}
+	if got := header.Values("Set-Cookie"); !slices.Equal(got, []string{"theme=dark; Path=/"}) {
+		t.Errorf("the site set %q", got)
 	}
 	if app.got.Header.Get("Cookie") != "" {
 		t.Errorf("the site got %q", app.got.Header.Get("Cookie"))

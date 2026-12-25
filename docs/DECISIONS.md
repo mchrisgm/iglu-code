@@ -12905,10 +12905,11 @@ Chris chose "Each device enters a passcode once" over no question at all, which 
 
 ## D-984: A port for each app and site at home (§47)
 
-- **A port is an origin of its own**, so the rules of D-142 hold without DNS. It is given at the first use, under a lock, and is a row of `home_ports`. A port that was free the longest goes first, so an old bookmark rarely opens something else.
+- **A port is an origin of its own**, so the rules of D-142 hold without DNS. It is given at the first use, under a lock, and is a row of `home_ports`. Ports that nobody had go first, then the one that was given longest ago, so an old bookmark rarely opens something else.
 - **The browser forgets what the place before stored** on the port, through `Clear-Site-Data`, which browsers follow only over HTTPS. Without HTTPS they keep no service worker either, the one thing that could answer for the next place.
 - **Cookies are shared by all ports of a host.** Iglu's own are taken out of every request to an igloo and out of every answer from one, and each port's cookie has the port in its name. What stays: over plain HTTP a page can write a
   cookie with the name of Iglu's for a narrower path, which browsers send first, and so sign the browser out. It learns nothing by that, and over HTTPS the prefix `__Host-` allows no such path.
+- **What else reaches the whole host** is taken out of answers too: `Clear-Site-Data`, which would end every cookie of the host, and `Strict-Transport-Security`, which would end plain HTTP for every program on it.
 - **Links use the address of the request** and not `IGLU_BASE_URL`, because a home is reached by a name, by its address and through a VPN. What runs without a request, such as a notice, uses the address of the first start.
 - **100 ports, and at most 1000.** Iglu listens on all of them from the start: opening one when it is needed would fail later, when somebody waits for it. Ports that another program has are left out and logged. **Rejected: one port with paths**, where every app would share one origin.
 

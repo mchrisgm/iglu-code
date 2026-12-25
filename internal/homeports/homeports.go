@@ -164,7 +164,11 @@ func At(ctx context.Context) (Place, bool) {
 func (p *Ports) Handler(apps, sites http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil && p.OnlyHTTPS() {
-			http.Redirect(w, r, "https://"+r.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect) //nolint:gosec // G710: the host that the browser asked
+			to := "https://" + r.Host + r.URL.RequestURI()
+			if r.Method == http.MethodGet { // by way of the steps to trust Iglu, for a device that does not yet
+				to = p.from(r) + "/https?to=" + url.QueryEscape(to)
+			}
+			http.Redirect(w, r, to, http.StatusTemporaryRedirect) //nolint:gosec // G710: the host that the browser asked
 			return
 		}
 		ctx := Used(r.Context(), p.from(r), r.TLS != nil)
@@ -239,13 +243,18 @@ func Greet(w http.ResponseWriter, r *http.Request, place string) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: place, Path: "/", MaxAge: 400 * 24 * 3600, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode}) //nolint:gosec // G124: a home without HTTPS (D-978)
 }
 
-// Ours says whether a cookie is one of Iglu's own, which no app or site gets.
+// Ours says whether a cookie at home is one of Iglu's own, which no app or site
+// gets.
 func Ours(name string) bool {
 	return strings.HasPrefix(strings.TrimPrefix(name, "__Host-"), "iglu")
 }
 
-// Clean takes the cookies out of an answer that would replace Iglu's own.
+// Clean takes out of an app's answer what would reach beyond its port, to all
+// of the host: cookies in place of Iglu's own, the end of all cookies, and the
+// end of plain HTTP.
 func Clean(h http.Header) {
+	h.Del("Clear-Site-Data")
+	h.Del("Strict-Transport-Security")
 	h["Set-Cookie"] = slices.DeleteFunc(h["Set-Cookie"], func(line string) bool {
 		c, err := http.ParseSetCookie(line)
 		return err != nil || Ours(c.Name)

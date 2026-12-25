@@ -41,6 +41,8 @@ func TestAnAppAtHomeIsOnAPortOfItsOwn(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sent = r.Header
 		w.Header().Add("Set-Cookie", "iglu=stolen")
+		w.Header().Set("Clear-Site-Data", `"cookies"`)
+		w.Header().Set("Strict-Transport-Security", "max-age=1")
 		w.Header().Add("Set-Cookie", "theme=dark")
 		_, _ = io.WriteString(w, "code-server")
 	}))
@@ -87,6 +89,9 @@ func TestAnAppAtHomeIsOnAPortOfItsOwn(t *testing.T) {
 		t.Errorf("the igloo got %q", sent.Get("Cookie"))
 	}
 	_, header, _ := do(mine, http.MethodGet, code+"/", "")
+	if header.Get("Strict-Transport-Security") != "" || header.Get("Clear-Site-Data") != "" {
+		t.Error("an app has the browser want HTTPS, or forget its cookies, on the whole host")
+	}
 	if got := header.Values("Set-Cookie"); !slices.Equal(got, []string{"theme=dark"}) {
 		t.Errorf("the igloo set %q", got)
 	}

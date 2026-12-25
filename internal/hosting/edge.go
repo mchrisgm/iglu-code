@@ -299,7 +299,8 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 			r.Header.Set("X-Iglu-Viewer", "upn="+url.QueryEscape(viewer.UPN)+"; name="+url.QueryEscape(viewer.Name))
 		}
 	}
-	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.iglu(ctx), own: h.Clone()}
+	_, home := homeports.At(ctx)
+	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.iglu(ctx), home: home, own: h.Clone()}
 	var out http.ResponseWriter = rec
 	if ownpage.Upgrades(r) {
 		out = &hijacker{recorder: rec, edge: e, key: key, site: site.ID, used: func() { e.used(context.WithoutCancel(ctx), v) }}
@@ -341,7 +342,8 @@ func Proxy(site store.Site, ig store.Igloo) http.Handler {
 		// hijacked connection.
 		ModifyResponse: func(res *http.Response) error {
 			if res.StatusCode == http.StatusSwitchingProtocols {
-				clean(res.Header)
+				_, home := homeports.At(res.Request.Context())
+				clean(res.Header, home)
 			}
 			return nil
 		},
@@ -357,8 +359,9 @@ func Proxy(site store.Site, ig store.Igloo) http.Handler {
 func stripIgluCookies(r *http.Request) {
 	cookies := r.Cookies()
 	r.Header.Del("Cookie")
+	_, home := homeports.At(r.Context())
 	for _, c := range cookies {
-		if !homeports.Ours(c.Name) {
+		if !strings.HasPrefix(c.Name, "__Host-iglu") && (!home || !homeports.Ours(c.Name)) {
 			r.AddCookie(c)
 		}
 	}
@@ -371,6 +374,7 @@ type recorder struct {
 	wrote  bool
 	site   store.Site
 	base   string
+	home   bool // the site is on a port of its own
 	// own are the headers the edge set before the site answered. The reverse
 	// proxy clears every header after an early (1xx) answer.
 	own   http.Header
@@ -384,7 +388,7 @@ func (rec *recorder) WriteHeader(code int) {
 	if code < http.StatusOK && code != http.StatusSwitchingProtocols {
 		// An early answer: no cookie goes with it, and the rules still wait
 		// for the real one.
-		clean(rec.Header())
+		clean(rec.Header(), rec.home)
 		rec.Header().Del("Set-Cookie")
 		rec.early = true
 		rec.ResponseWriter.WriteHeader(code)
@@ -397,7 +401,7 @@ func (rec *recorder) WriteHeader(code int) {
 				rec.Header()[k] = append(slices.Clone(v), rec.Header()[k]...)
 			}
 		}
-		rules(rec.Header(), rec.site, rec.base)
+		rules(rec.Header(), rec.site, rec.base, rec.home)
 	}
 	rec.ResponseWriter.WriteHeader(code)
 }
@@ -421,15 +425,20 @@ func (rec *recorder) Flush() {
 }
 
 // clean drops what no answer of a site may carry (spec §24.6): Server,
-// X-Powered-By and cookies that widen their scope or pose as Iglu's.
-func clean(h http.Header) {
+// X-Powered-By, the end of the whole domain's cookies, and cookies that widen
+// their scope or pose as Iglu's.
+func clean(h http.Header, home bool) {
+	if home {
+		homeports.Clean(h)
+	}
 	h.Del("Server")
 	h.Del("X-Powered-By")
+	h.Del("Clear-Site-Data")
 	if cookies := h.Values("Set-Cookie"); len(cookies) > 0 {
 		h.Del("Set-Cookie")
 		for _, line := range cookies {
 			c, err := http.ParseSetCookie(line)
-			if err != nil || homeports.Ours(c.Name) {
+			if err != nil || strings.HasPrefix(c.Name, "__Host-iglu") {
 				continue
 			}
 			c.Domain = ""
@@ -442,8 +451,8 @@ func clean(h http.Header) {
 
 // rules are the response header rules (spec §24.6): clean, then framing and,
 // for static sites, a strict CSP.
-func rules(h http.Header, site store.Site, base string) {
-	clean(h)
+func rules(h http.Header, site store.Site, base string, home bool) {
+	clean(h, home)
 	frame := "frame-ancestors 'none'"
 	if site.AllowEmbed {
 		frame = "frame-ancestors " + base
