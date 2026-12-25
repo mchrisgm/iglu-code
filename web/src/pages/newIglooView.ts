@@ -1,4 +1,5 @@
 import type { Entitlement, SettingCategory, SettingDefinition } from '../api/client'
+import type { components } from '../api/schema'
 import { askedText } from './gpuView'
 import { setupFailed, type Igloo, type IglooStatus, type WorkspaceKind } from './iglooView'
 import { settingUp } from './repoSetupView'
@@ -39,6 +40,15 @@ export function withinSizes(settings: Record<string, unknown>, ents: Map<string,
 
 // What a Windows igloo does not have (spec §12.18, D-926). Recording its desktop records its commands too.
 const notInWindows = /^(features\.docker|workspace\.(apps|default_app)|gpu\..+|audit\.command_audit|hygiene\.secret_scanning)$/
+
+type LanguageOffer = components['schemas']['LanguageChoice']
+
+/** The languages an igloo of this kind is offered: Windows has builds of its own (spec §12.22). */
+export const offersFor = (c: { languages: LanguageOffer[]; windows_languages: LanguageOffer[] }, kind: WorkspaceKind) => (kind === 'vm_windows' ? c.windows_languages : c.languages)
+
+/** Each offered language's version: the one picked ('' for none), or its default while none is picked that is offered. */
+export const pickedVersions = (offers: LanguageOffer[], picked: Record<string, string>) =>
+  Object.fromEntries(offers.map(({ lang, versions, default: standard }) => [lang, picked[lang] === '' || versions.some((v) => v.version === picked[lang]) ? picked[lang] : (standard ?? '')]))
 
 /** The fields an igloo of this kind has: only a virtual machine's memory can be saved, and only a Windows desktop recorded. */
 export const fieldsOf = (fields: SettingDefinition[], kind: WorkspaceKind) =>

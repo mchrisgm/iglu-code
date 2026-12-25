@@ -2,19 +2,24 @@
 -- The runtime catalogue with the igloos that use each version (spec §12.22).
 SELECT r.lang, r.version, r.status, r.artifact_ref, r.sha256, r.signature_ok, r.eol_date, r.notes,
        r.published_at, r.published_by, r.change_request_id, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,
+       r.windows_sha256, r.windows_signature_ok, r.windows_scan_json, r.windows_scanned_at, r.windows_published_at,
        (SELECT count(*) FROM igloo_runtimes ir WHERE ir.lang = r.lang AND ir.version = r.version) AS igloos
 FROM runtimes r ORDER BY r.lang, r.created_at, r.version;
 
 -- name: SetRuntimeStatus :one
--- Publishing (the first move to current or supported) records who and when;
--- the grace period of a blocked version counts from when it was first blocked.
+-- Publishing (a move to current or supported while a build is not published)
+-- records who and when, and publishes the builds there are; the grace period of
+-- a blocked version counts from when it was first blocked.
 UPDATE runtimes r SET status = @status,
-    published_at = CASE WHEN r.published_at IS NULL AND @status IN ('current', 'supported') THEN now() ELSE r.published_at END,
-    published_by = CASE WHEN r.published_at IS NULL AND @status IN ('current', 'supported') THEN sqlc.narg(by)::uuid ELSE r.published_by END,
+    published_at = CASE WHEN was.linux AND @status IN ('current', 'supported') THEN now() ELSE r.published_at END,
+    windows_published_at = CASE WHEN was.windows AND @status IN ('current', 'supported') THEN now() ELSE r.windows_published_at END,
+    published_by = CASE WHEN (was.linux OR was.windows) AND @status IN ('current', 'supported') THEN sqlc.narg(by)::uuid ELSE r.published_by END,
     blocked_at = CASE WHEN @status = 'blocked' THEN coalesce(r.blocked_at, now()) END
-FROM (SELECT status, published_at IS NOT NULL AS published FROM runtimes WHERE lang = @lang AND version = @version FOR UPDATE) was
+FROM (SELECT status, published_at IS NULL AND (artifact_ref <> '' OR windows_sha256 = '') AS linux,
+          windows_published_at IS NULL AND windows_sha256 <> '' AS windows
+      FROM runtimes WHERE lang = @lang AND version = @version FOR UPDATE) was
 WHERE r.lang = @lang AND r.version = @version
-RETURNING was.status AS was, was.published::boolean AS was_published;
+RETURNING was.status AS was, (was.linux OR was.windows)::boolean AS unpublished;
 
 -- name: UpsertRuntime :exec
 -- Adds a version to the catalogue, unpublished, or refreshes its artifact.
@@ -34,6 +39,16 @@ ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, 
     signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes,
     scan_json = EXCLUDED.scan_json, scanned_at = EXCLUDED.scanned_at
 WHERE runtimes.published_at IS NULL;
+
+-- name: ImportWindowsRuntime :execrows
+-- ImportRuntime for a version's Windows build. What the catalogue already says
+-- of the version stays, unless the import says something else.
+INSERT INTO runtimes (lang, version, windows_sha256, windows_signature_ok, eol_date, notes, windows_scan_json, windows_scanned_at)
+VALUES (@lang, @version, @sha256, @signature_ok, sqlc.narg(eol_date), @notes, @scan_json, now())
+ON CONFLICT (lang, version) DO UPDATE SET windows_sha256 = EXCLUDED.windows_sha256, windows_signature_ok = EXCLUDED.windows_signature_ok,
+    eol_date = coalesce(EXCLUDED.eol_date, runtimes.eol_date), notes = coalesce(nullif(EXCLUDED.notes, ''), runtimes.notes),
+    windows_scan_json = EXCLUDED.windows_scan_json, windows_scanned_at = EXCLUDED.windows_scanned_at
+WHERE runtimes.windows_published_at IS NULL;
 
 -- name: AddRuntimeMetadata :execrows
 -- A version known from a configuration bundle: unpublished, with no artifact
@@ -74,14 +89,15 @@ ORDER BY r.status = 'blocked' DESC, ir.lang, ir.version, u.display_name, i.name;
 -- name: ServableRuntime :one
 -- The stored artifact with this SHA-256 that igloos may install: published
 -- and not blocked (spec §12.22).
-SELECT artifact_ref FROM runtimes
-WHERE sha256 = @sha256 AND published_at IS NOT NULL AND status <> 'blocked'
+SELECT (CASE WHEN windows_sha256 = @sha256 THEN windows_sha256 ELSE artifact_ref END)::text AS artifact_ref FROM runtimes
+WHERE status <> 'blocked' AND (sha256 = @sha256 AND published_at IS NOT NULL OR windows_sha256 = @sha256 AND windows_published_at IS NOT NULL)
 LIMIT 1;
 
 -- name: InstallableRuntimes :many
--- The versions igloos may be given: published and not blocked (spec §12.22).
-SELECT lang, version, status, sha256, eol_date FROM runtimes
-WHERE published_at IS NOT NULL AND status <> 'blocked'
+-- The versions that Linux igloos, or Windows igloos, may be given: published
+-- and not blocked (spec §12.22).
+SELECT lang, version, status, (CASE WHEN @windows::bool THEN windows_sha256 ELSE sha256 END)::text AS sha256, eol_date FROM runtimes
+WHERE (CASE WHEN @windows::bool THEN windows_published_at ELSE published_at END) IS NOT NULL AND status <> 'blocked'
 ORDER BY lang, version;
 
 -- name: RecordIglooRuntime :exec
@@ -92,7 +108,8 @@ ON CONFLICT (igloo_id, lang, version) DO UPDATE SET source = EXCLUDED.source, in
 -- name: IglooRuntimeArtifacts :many
 -- The versions installed in an igloo, with their artifacts, to apply again
 -- alongside a new one.
-SELECT ir.lang, ir.version, r.sha256 FROM igloo_runtimes ir
+SELECT ir.lang, ir.version, (CASE WHEN i.workspace_kind = 'vm_windows' THEN r.windows_sha256 ELSE r.sha256 END)::text AS sha256 FROM igloo_runtimes ir
+JOIN igloos i ON i.id = ir.igloo_id
 JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
 WHERE ir.igloo_id = @igloo_id ORDER BY ir.lang, ir.version;
 
@@ -123,14 +140,15 @@ JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
 WHERE ir.igloo_id = @igloo_id ORDER BY ir.lang, ir.version;
 
 -- name: StartRuntimeRollout :exec
--- Starts the staged rollout of a newly published patch, and ends the
--- rollouts of older patches of the same release line (spec §12.22).
+-- Starts the staged rollout of a newly published patch, again when its build
+-- for the other kind of igloo comes later, and ends the rollouts of older
+-- patches of the same release line (spec §12.22).
 WITH ended AS (
     UPDATE runtime_rollouts e SET completed_at = now()
     WHERE e.lang = @lang::text AND e.version = ANY(@older::text[]) AND e.completed_at IS NULL
 )
 INSERT INTO runtime_rollouts (lang, version) VALUES (@lang::text, @version::text)
-ON CONFLICT (lang, version) DO NOTHING;
+ON CONFLICT (lang, version) DO UPDATE SET stage = DEFAULT, stage_at = now(), completed_at = NULL;
 
 -- name: RuntimeRollouts :many
 -- Every rollout with how many igloos it updated and how many failed, newest first.
@@ -179,4 +197,4 @@ ORDER BY ri.lang, ri.from_version;
 -- name: StampRuntime :exec
 -- Names the change request behind a version published in this transaction.
 UPDATE runtimes SET change_request_id = @change_request_id
-WHERE lang = @lang AND version = @version AND published_at = now();
+WHERE lang = @lang AND version = @version AND (published_at = now() OR windows_published_at = now());

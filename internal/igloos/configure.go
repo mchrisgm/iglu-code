@@ -185,7 +185,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	}
 	if len(chosen) > 0 {
 		err = b.do(ctx, "runtimes", "Installing languages", func() error {
-			return svc.applyRuntimes(ctx, row.ID, agent, chosen)
+			return svc.applyRuntimes(ctx, row.ID, row.WorkspaceKind, agent, chosen)
 		})
 		if err != nil {
 			return err
@@ -252,12 +252,24 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	return svc.initStarter(ctx, row.ID, row.OwnerID, agent)
 }
 
+var errNoLanguages = errors.New("the igloo's template is too old for language versions; an admin must build the Windows template again")
+
+// installLanguages has the agent install language versions. A Windows template from
+// before the catalogue has no mise, and its agent no such route.
+func installLanguages(ctx context.Context, agent Agent, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
+	got, err := agent.ApplyRuntimes(ctx, req)
+	if tooOld(err) {
+		err = errNoLanguages
+	}
+	return got, err
+}
+
 // applyRuntimes installs the chosen versions, each the default of its
 // language, and records them (spec §12.22). A version blocked or withdrawn
 // since it was chosen is left out, and logged.
-func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent, chosen map[string]runtimes.Choice) error {
+func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, kind string, agent Agent, chosen map[string]runtimes.Choice) error {
 	q := store.New(s.pool)
-	all, err := q.InstallableRuntimes(ctx)
+	all, err := q.InstallableRuntimes(ctx, kind == KindWindowsVM)
 	if err != nil {
 		return err
 	}
@@ -274,7 +286,7 @@ func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent
 	if len(req.Runtimes) == 0 {
 		return nil
 	}
-	got, err := agent.ApplyRuntimes(ctx, req)
+	got, err := installLanguages(ctx, agent, req)
 	if err != nil {
 		return err
 	}

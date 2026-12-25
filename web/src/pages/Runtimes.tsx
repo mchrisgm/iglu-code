@@ -4,7 +4,7 @@ import { ApiError, getJSON, sendJSON, type AvailableRuntime, type Me, type Runti
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { historyPath } from './historyView'
 import './shell.css'
-import { byLang, changesFrom, daysToEOL, eolSoon, langName, offeredChecksum, readChecksum, statusLabel, statusTone } from './runtimeView'
+import { buildsOf, byLang, changeLabel, changesFrom, daysToEOL, eolSoon, isPublished, langName, offeredChecksum, offerName, readChecksum, statusLabel, statusTone, waitingFor } from './runtimeView'
 import { RuntimeImport } from './RuntimeImport'
 import { RuntimeRollouts } from './RuntimeRollouts'
 import { StepUp } from './StepUp'
@@ -17,13 +17,18 @@ const day = dateFormat({ dateStyle: 'medium' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
 
-const verb = (to: RuntimeStatus, published: boolean) =>
-  ({ current: published ? 'Make current' : 'Publish as current', supported: published ? 'Make supported' : 'Publish as supported', deprecated: 'Deprecate', blocked: 'Block' })[to]
 const effect: Record<RuntimeStatus, string> = {
   current: 'Igloos are offered it, and it is the version policies point to as current.',
   supported: 'Igloos are offered it alongside the current version.',
   deprecated: 'Igloos that have it are warned with its end-of-life date. It is no longer offered for new installs.',
   blocked: 'It is no longer offered. Its igloos’ owners are notified, and after the grace period those igloos switch to the nearest allowed version at their next start.',
+}
+
+/** What a change does, with the build that it publishes besides (spec §12.22). */
+const effectOf = (v: RuntimeVersion, to: RuntimeStatus) => {
+  const waits = to === 'current' || to === 'supported' ? waitingFor(v) : undefined
+  if (isPublished(v) && to === v.status) return `${waits} igloos are offered it too.`
+  return waits ? `${effect[to]} Its build for ${waits} igloos is published with this.` : effect[to]
 }
 
 type Change = { version: RuntimeVersion; to: RuntimeStatus }
@@ -107,7 +112,7 @@ export function Runtimes() {
     setChecksumError(undefined)
     setImporting(true)
     setImportError(undefined)
-    const body = { lang: offer.lang, version: offer.version, url: offer.url, ...sum, signature_url: offer.signature_url, eol_date: offer.eol_date }
+    const body = { lang: offer.lang, platform: offer.platform, version: offer.version, url: offer.url, ...sum, signature_url: offer.signature_url, eol_date: offer.eol_date }
     sendJSON('POST', '/api/admin/runtimes/import', body).then(
       () => {
         setImporting(false)
@@ -173,9 +178,9 @@ export function Runtimes() {
             ) : (
               <ul className="rows" aria-label="New versions upstream">
                 {updates.available.map((a) => (
-                  <li key={`${a.lang} ${a.version}`} className="templates__version">
+                  <li key={offerName(a)} className="templates__version">
                     <div className="rows__title">
-                      <strong>{`${langName(a.lang)} ${a.version}`}</strong>
+                      <strong>{offerName(a)}</strong>
                     </div>
                     <div className="rows__meta">
                       <span>{a.eol_date ? `Supported until ${dayText(a.eol_date)}` : 'End of life not published'}</span>
@@ -186,7 +191,7 @@ export function Runtimes() {
                       </a>
                     </div>
                     <div className="page__actions">
-                      <Button aria-label={`Import ${langName(a.lang)} ${a.version}`} onClick={() => startImport(a)}>
+                      <Button aria-label={`Import ${offerName(a)}`} onClick={() => startImport(a)}>
                         Import
                       </Button>
                     </div>
@@ -222,7 +227,7 @@ export function Runtimes() {
                     <li key={v.version} className="templates__version">
                       <div className="rows__title">
                         <strong>{v.version}</strong>
-                        {v.published ? (
+                        {isPublished(v) ? (
                           <StatusBadge tone={statusTone[v.status]}>{statusLabel[v.status]}</StatusBadge>
                         ) : (
                           <StatusBadge tone="neutral">Not published</StatusBadge>
@@ -238,14 +243,20 @@ export function Runtimes() {
                         ) : (
                           <span>End of life not published</span>
                         )}
-                        <span>{v.signature_ok ? 'Signature checked' : 'No upstream signature'}</span>
                         {v.blocked_at && <span>Blocked since {day(new Date(v.blocked_at))}</span>}
                         <Link to={historyPath('runtime_version', `${v.lang}@${v.version}`)}>History</Link>
                       </div>
-                      <p className={serious(v) ? 'templates__findings templates__findings--serious' : 'templates__findings'}>
-                        {findings(v)}
-                        {v.scanned_at && v.vulnerabilities && <span className="settings__help">{` Scanned ${day(new Date(v.scanned_at))} with ${v.vulnerabilities.scanner}.`}</span>}
-                      </p>
+                      {buildsOf(v).map((b) => (
+                        <p key={b.system ?? ''} className={serious(b) ? 'templates__findings templates__findings--serious' : 'templates__findings'}>
+                          {b.system && <strong>{`${b.system}: `}</strong>}
+                          {findings(b)}
+                          <span className="settings__help">
+                            {b.scanned_at && b.vulnerabilities && ` Scanned ${day(new Date(b.scanned_at))} with ${b.vulnerabilities.scanner}.`}
+                            {b.signature_ok ? ' Signature checked.' : ' No upstream signature.'}
+                            {b.system && b.system === waitingFor(v) && ' Not published.'}
+                          </span>
+                        </p>
+                      ))}
                       {v.notes && <p className="settings__help">{v.notes}</p>}
                       {canManage && (
                         <div className="page__actions" data-tour="runtimes-actions">
@@ -253,13 +264,13 @@ export function Runtimes() {
                             <Button
                               key={to}
                               variant={to === 'blocked' ? 'danger' : 'secondary'}
-                              aria-label={`${verb(to, v.published)} ${name}`}
+                              aria-label={`${changeLabel(v, to)} ${name}`}
                               onClick={() => {
                                 setError(undefined)
                                 setChange({ version: v, to })
                               }}
                             >
-                              {verb(to, v.published)}
+                              {changeLabel(v, to)}
                             </Button>
                           ))}
                         </div>
@@ -275,17 +286,17 @@ export function Runtimes() {
         <Dialog
           open
           onClose={() => setChange(undefined)}
-          title={`${verb(change.to, change.version.published)} ${langName(change.version.lang)} ${change.version.version}?`}
+          title={`${changeLabel(change.version, change.to)} ${langName(change.version.lang)} ${change.version.version}?`}
           footer={
             <>
               <Button onClick={() => setChange(undefined)}>Cancel</Button>
               <Button variant={change.to === 'blocked' ? 'danger' : 'primary'} loading={saving} onClick={save}>
-                {verb(change.to, change.version.published)}
+                {changeLabel(change.version, change.to)}
               </Button>
             </>
           }
         >
-          <p>{effect[change.to]}</p>
+          <p>{effectOf(change.version, change.to)}</p>
           {change.version.igloos > 0 && <p>{`${counted(change.version.igloos, 'igloo has', 'igloos have')} it installed.`}</p>}
           {error && (
             <p className="notice notice--error" role="alert">
@@ -298,7 +309,7 @@ export function Runtimes() {
         <Dialog
           open
           onClose={() => setOffer(undefined)}
-          title={`Import ${langName(offer.lang)} ${offer.version}?`}
+          title={`Import ${offerName(offer)}?`}
           footer={
             <>
               <Button onClick={() => setOffer(undefined)}>Cancel</Button>

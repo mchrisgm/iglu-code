@@ -47,7 +47,7 @@ func (s *Service) languageState(ctx context.Context, ig Igloo) (languageState, e
 		return st, fmt.Errorf("the igloo's language versions cannot be read: %w", err)
 	}
 	var err error
-	if st.all, err = q.InstallableRuntimes(ctx); err != nil {
+	if st.all, err = q.InstallableRuntimes(ctx, ig.WorkspaceKind == KindWindowsVM); err != nil {
 		return st, err
 	}
 	st.offers = runtimes.Offers(st.all, settings.Allowed, nil)
@@ -165,7 +165,7 @@ func (s *Service) installDefault(ctx context.Context, ig Igloo, lang, version, s
 	if err != nil {
 		return err
 	}
-	if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+	if _, err := installLanguages(ctx, agent, req); err != nil {
 		return fmt.Errorf("%s %s could not be installed: %w", lang, version, err)
 	}
 	raw, err := json.Marshal(st.chosen)
@@ -261,7 +261,7 @@ func (s *Service) applyLanguages(ctx context.Context, ig Igloo, st languageState
 	if err != nil {
 		return err
 	}
-	if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+	if _, err := installLanguages(ctx, agent, req); err != nil {
 		return fmt.Errorf("the languages could not be changed: %w", err)
 	}
 	raw, err := json.Marshal(chosen)

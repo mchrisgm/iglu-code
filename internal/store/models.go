@@ -1636,21 +1636,26 @@ type RoleParent struct {
 }
 
 type Runtime struct {
-	Lang            string
-	Version         string
-	Status          string
-	ArtifactRef     string
-	Sha256          string
-	SignatureOk     bool
-	EolDate         pgtype.Date
-	Notes           string
-	PublishedAt     pgtype.Timestamptz
-	PublishedBy     pgtype.UUID
-	ChangeRequestID pgtype.UUID
-	BlockedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ScanJson        []byte
-	ScannedAt       pgtype.Timestamptz
+	Lang               string
+	Version            string
+	Status             string
+	ArtifactRef        string
+	Sha256             string
+	SignatureOk        bool
+	EolDate            pgtype.Date
+	Notes              string
+	PublishedAt        pgtype.Timestamptz
+	PublishedBy        pgtype.UUID
+	ChangeRequestID    pgtype.UUID
+	BlockedAt          pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	ScanJson           []byte
+	ScannedAt          pgtype.Timestamptz
+	WindowsSha256      string
+	WindowsSignatureOk bool
+	WindowsScanJson    []byte
+	WindowsScannedAt   pgtype.Timestamptz
+	WindowsPublishedAt pgtype.Timestamptz
 }
 
 type RuntimeRollout struct {

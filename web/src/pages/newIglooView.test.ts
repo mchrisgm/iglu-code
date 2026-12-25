@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, recording, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart, fieldsOf, forKind, withinSizes } from './newIglooView'
+import { changedSettings, chipFor, control, progress, recording, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart, fieldsOf, forKind, withinSizes, pickedVersions } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -309,6 +309,16 @@ describe('startTemplate', () => {
     expect(startTemplate(usable)).toBe('base')
     expect(startTemplate([], 'base')).toBe('')
   })
+})
+
+it('a language has its default until a version is picked that this kind of igloo is offered', () => {
+  const offers = [
+    { lang: 'python', default: '3.12.8', versions: [{ version: '3.13.1', status: 'supported' as const }, { version: '3.12.8', status: 'current' as const }] },
+    { lang: 'node', versions: [{ version: '22.12.0', status: 'current' as const }] },
+  ]
+  expect(pickedVersions(offers, {})).toEqual({ python: '3.12.8', node: '' })
+  expect(pickedVersions(offers, { python: '3.13.1', node: '20.18.1' })).toEqual({ python: '3.13.1', node: '' })
+  expect(pickedVersions(offers, { python: '', node: '22.12.0', ruff: '0.8.4' })).toEqual({ python: '', node: '22.12.0' })
 })
 
 describe('rstudioWithoutR', () => {

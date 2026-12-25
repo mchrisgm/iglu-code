@@ -18,6 +18,7 @@ import (
 // catalogue does not have yet, with what an import needs (spec §12.22).
 type Available struct {
 	Lang, Version string
+	Windows       bool   // the build for Windows igloos
 	URL, SHA256   string // SHA256 is empty where upstream publishes none (R)
 	SHA512        string // instead of SHA256, for .NET
 	SignatureURL  string // empty where upstream does not sign
@@ -29,7 +30,7 @@ type Available struct {
 type Problem struct{ Lang, Message string }
 
 // The upstream release indexes, read through the download hosts. Builds are
-// for x86_64 Linux, which igloos run on.
+// for x86_64, which igloos run on.
 const (
 	nodeIndex      = "https://nodejs.org/dist/index.json"
 	nodeSchedule   = "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json"
@@ -37,33 +38,37 @@ const (
 	pythonCycle    = "https://peps.python.org/api/release-cycle.json"
 	goIndex        = "https://go.dev/dl/?mode=json"
 	adoptiumIndex  = "https://api.adoptium.net/v3/info/available_releases"
-	adoptiumLatest = "https://api.adoptium.net/v3/assets/latest/%d/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse"
+	adoptiumLatest = "https://api.adoptium.net/v3/assets/latest/%d/hotspot?architecture=x64&image_type=jdk&os=%s&vendor=eclipse"
 	rustStable     = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
 	dotnetIndex    = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json"
 	rVersions      = "https://cdn.posit.co/r/versions.json"
 	// Posit's portable R build for glibc 2.34 and later, which the Debian 12
 	// templates have, unpacked as /opt/R/<version> (Posit's r-builds README).
 	rBuild = "https://cdn.posit.co/r/manylinux_2_34/R-%s-manylinux_2_34.tar.gz"
+	// CRAN's installer, as Posit builds none for Windows (D-1016).
+	rWindows = "https://cloud.r-project.org/bin/windows/base/old/%[1]s/R-%[1]s-win.exe"
 )
 
 // maxIndex caps one index; Rust's channel manifest is about 1 MB.
 const maxIndex = 16 << 20
 
 // CheckForUpdates reads the upstream release indexes and returns the
-// newest version of each supported line that the catalogue lacks. An
-// index that cannot be read is a Problem, and the others still count.
-func (s *Service) CheckForUpdates(ctx context.Context, src Source, now time.Time) ([]Available, []Problem, error) {
+// newest version of each supported line that the catalogue lacks, and with
+// windows also the Windows builds that it lacks. An index that cannot be read
+// is a Problem, and the others still count.
+func (s *Service) CheckForUpdates(ctx context.Context, src Source, windows bool, now time.Time) ([]Available, []Problem, error) {
 	have, err := s.List(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	known := map[string]bool{}
+	known := map[Available]bool{}
 	for _, r := range have {
-		known[r.Lang+" "+r.Version] = true
+		known[Available{Lang: r.Lang, Version: r.Version}] = r.ArtifactRef != "" || r.WindowsSha256 == ""
+		known[Available{Lang: r.Lang, Version: r.Version, Windows: true}] = r.WindowsSha256 != ""
 	}
 	checks := []struct {
 		lang  string
-		check func(context.Context, Source, time.Time) ([]Available, error)
+		check func(context.Context, Source, bool, time.Time) ([]Available, error)
 	}{
 		{"python", s.pythonUpdates}, {"node", s.nodeUpdates}, {"java", s.javaUpdates}, {"go", s.goUpdates},
 		{"r", s.rUpdates}, {"dotnet", s.dotnetUpdates}, {"rust", s.rustUpdates},
@@ -71,13 +76,21 @@ func (s *Service) CheckForUpdates(ctx context.Context, src Source, now time.Time
 	out := []Available{}
 	var problems []Problem
 	for _, c := range checks {
-		found, err := c.check(ctx, src, now)
+		found, err := c.check(ctx, src, false, now)
+		if windows && err == nil {
+			var more []Available
+			more, err = c.check(ctx, src, true, now)
+			for i := range more {
+				more[i].Windows = true
+			}
+			found = append(found, more...)
+		}
 		if err != nil {
 			problems = append(problems, Problem{c.lang, err.Error()})
 			continue
 		}
 		for _, a := range found {
-			if !known[a.Lang+" "+a.Version] {
+			if !known[Available{Lang: a.Lang, Version: a.Version, Windows: a.Windows}] {
 				out = append(out, a)
 			}
 		}
@@ -158,7 +171,7 @@ func date(s string) *time.Time {
 }
 
 // nodeUpdates: the newest release of each major still in its schedule.
-func (s *Service) nodeUpdates(ctx context.Context, src Source, now time.Time) ([]Available, error) {
+func (s *Service) nodeUpdates(ctx context.Context, src Source, windows bool, now time.Time) ([]Available, error) {
 	var releases []struct{ Version string }
 	if err := s.indexJSON(ctx, nodeIndex, src, &releases); err != nil {
 		return nil, err
@@ -168,6 +181,10 @@ func (s *Service) nodeUpdates(ctx context.Context, src Source, now time.Time) ([
 		return nil, err
 	}
 	var found []Available
+	build := "-linux-x64.tar.xz"
+	if windows {
+		build = "-win-x64.zip"
+	}
 	for _, r := range releases {
 		v := strings.TrimPrefix(r.Version, "v")
 		if strings.Contains(v, "-") {
@@ -179,7 +196,7 @@ func (s *Service) nodeUpdates(ctx context.Context, src Source, now time.Time) ([
 			continue
 		}
 		dist := "https://nodejs.org/dist/v" + v + "/"
-		found = append(found, Available{Lang: "node", Version: v, URL: dist + "node-v" + v + "-linux-x64.tar.xz",
+		found = append(found, Available{Lang: "node", Version: v, URL: dist + "node-v" + v + build,
 			SignatureURL: dist + "SHASUMS256.txt.asc", EOL: eol, NotesURL: "https://nodejs.org/en/blog/release/v" + v})
 	}
 	found = newestPerLine(found, major)
@@ -188,8 +205,8 @@ func (s *Service) nodeUpdates(ctx context.Context, src Source, now time.Time) ([
 		if err != nil {
 			return nil, err
 		}
-		if found[i].SHA256 = sumFor(sums, "node-v"+found[i].Version+"-linux-x64.tar.xz"); found[i].SHA256 == "" {
-			return nil, fmt.Errorf("SHASUMS256.txt of Node.js %s does not list the Linux x64 build", found[i].Version)
+		if found[i].SHA256 = sumFor(sums, "node-v"+found[i].Version+build); found[i].SHA256 == "" {
+			return nil, fmt.Errorf("SHASUMS256.txt of Node.js %s does not list node-v%[1]s%s", found[i].Version, build)
 		}
 	}
 	return found, nil
@@ -206,11 +223,11 @@ func sumFor(list []byte, name string) string {
 	return ""
 }
 
-var pythonBuild = regexp.MustCompile(`^cpython-(\d+\.\d+\.\d+)\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz$`)
+var pythonBuild = regexp.MustCompile(`^cpython-(\d+\.\d+\.\d+)\+\d+-x86_64-(unknown-linux-gnu|pc-windows-msvc)-install_only\.tar\.gz$`)
 
 // pythonUpdates: the newest python-build-standalone build of each Python
 // minor version in bugfix or security support.
-func (s *Service) pythonUpdates(ctx context.Context, src Source, now time.Time) ([]Available, error) {
+func (s *Service) pythonUpdates(ctx context.Context, src Source, windows bool, now time.Time) ([]Available, error) {
 	var latest struct {
 		Tag            string `json:"tag"`
 		ReleaseURL     string `json:"release_url"`
@@ -238,7 +255,7 @@ func (s *Service) pythonUpdates(ctx context.Context, src Source, now time.Time) 
 			continue
 		}
 		m := pythonBuild.FindStringSubmatch(f[1])
-		if m == nil {
+		if m == nil || windows != (m[2] == "pc-windows-msvc") {
 			continue
 		}
 		c, ok := cycle[minor(m[1])]
@@ -253,7 +270,7 @@ func (s *Service) pythonUpdates(ctx context.Context, src Source, now time.Time) 
 }
 
 // goUpdates: the stable releases go.dev lists, which are the supported ones.
-func (s *Service) goUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+func (s *Service) goUpdates(ctx context.Context, src Source, windows bool, _ time.Time) ([]Available, error) {
 	var releases []struct {
 		Version string
 		Stable  bool
@@ -263,12 +280,16 @@ func (s *Service) goUpdates(ctx context.Context, src Source, _ time.Time) ([]Ava
 		return nil, err
 	}
 	var found []Available
+	system := "linux"
+	if windows {
+		system = "windows"
+	}
 	for _, r := range releases {
 		if !r.Stable {
 			continue
 		}
 		for _, f := range r.Files {
-			if f.OS == "linux" && f.Arch == "amd64" && f.Kind == "archive" && sumPattern.MatchString(f.SHA256) {
+			if f.OS == system && f.Arch == "amd64" && f.Kind == "archive" && sumPattern.MatchString(f.SHA256) {
 				found = append(found, Available{Lang: "go", Version: strings.TrimPrefix(r.Version, "go"), URL: "https://go.dev/dl/" + f.Filename,
 					SHA256: f.SHA256, SignatureURL: "https://go.dev/dl/" + f.Filename + ".asc", NotesURL: "https://go.dev/doc/devel/release"})
 			}
@@ -279,7 +300,7 @@ func (s *Service) goUpdates(ctx context.Context, src Source, _ time.Time) ([]Ava
 
 // javaUpdates: the newest Temurin JDK of each LTS release and of the most
 // recent feature release.
-func (s *Service) javaUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+func (s *Service) javaUpdates(ctx context.Context, src Source, windows bool, _ time.Time) ([]Available, error) {
 	var info struct {
 		LTS    []int `json:"available_lts_releases"`
 		Recent int   `json:"most_recent_feature_release"`
@@ -288,6 +309,10 @@ func (s *Service) javaUpdates(ctx context.Context, src Source, _ time.Time) ([]A
 		return nil, err
 	}
 	var found []Available
+	system := "linux"
+	if windows {
+		system = "windows"
+	}
 	for _, feature := range slices.Compact(slices.Sorted(slices.Values(append(info.LTS, info.Recent)))) {
 		var assets []struct {
 			ReleaseName string `json:"release_name"`
@@ -300,11 +325,11 @@ func (s *Service) javaUpdates(ctx context.Context, src Source, _ time.Time) ([]A
 				} `json:"package"`
 			} `json:"binary"`
 		}
-		if err := s.indexJSON(ctx, fmt.Sprintf(adoptiumLatest, feature), src, &assets); err != nil {
+		if err := s.indexJSON(ctx, fmt.Sprintf(adoptiumLatest, feature, system), src, &assets); err != nil {
 			return nil, err
 		}
 		if len(assets) == 0 {
-			continue // no Linux x64 JDK for this release
+			continue // no x64 JDK for this release
 		}
 		a := assets[0]
 		found = append(found, Available{Lang: "java", Version: strings.TrimPrefix(strings.TrimPrefix(a.ReleaseName, "jdk-"), "jdk"), URL: a.Binary.Package.Link,
@@ -315,10 +340,15 @@ func (s *Service) javaUpdates(ctx context.Context, src Source, _ time.Time) ([]A
 }
 
 // rustUpdates: the current stable release, from its channel manifest.
-func (s *Service) rustUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+func (s *Service) rustUpdates(ctx context.Context, src Source, windows bool, _ time.Time) ([]Available, error) {
 	manifest, err := s.index(ctx, rustStable, src)
 	if err != nil {
 		return nil, err
+	}
+	// GNU's build brings its own linker; the other one needs Visual Studio's.
+	target := "[pkg.rust.target.x86_64-unknown-linux-gnu]"
+	if windows {
+		target = "[pkg.rust.target.x86_64-pc-windows-gnu]"
 	}
 	var section, version, link, sum string
 	lines := bufio.NewScanner(bytes.NewReader(manifest))
@@ -337,14 +367,14 @@ func (s *Service) rustUpdates(ctx context.Context, src Source, _ time.Time) ([]A
 		switch {
 		case section == "[pkg.rust]" && key == "version":
 			version = strings.Fields(value + " ")[0]
-		case section == "[pkg.rust.target.x86_64-unknown-linux-gnu]" && key == "xz_url":
+		case section == target && key == "xz_url":
 			link = value
-		case section == "[pkg.rust.target.x86_64-unknown-linux-gnu]" && key == "xz_hash":
+		case section == target && key == "xz_hash":
 			sum = value
 		}
 	}
 	if version == "" || link == "" || !sumPattern.MatchString(sum) {
-		return nil, fmt.Errorf("%s does not name the Linux x64 Rust build", rustStable)
+		return nil, fmt.Errorf("%s does not name the Rust build of %s", rustStable, target)
 	}
 	return []Available{{Lang: "rust", Version: version, URL: link, SHA256: sum, SignatureURL: link + ".asc",
 		NotesURL: "https://github.com/rust-lang/rust/blob/stable/RELEASES.md"}}, nil
@@ -352,7 +382,7 @@ func (s *Service) rustUpdates(ctx context.Context, src Source, _ time.Time) ([]A
 
 // dotnetUpdates: the newest SDK of each .NET release in support. Microsoft
 // publishes SHA-512 checksums only.
-func (s *Service) dotnetUpdates(ctx context.Context, src Source, now time.Time) ([]Available, error) {
+func (s *Service) dotnetUpdates(ctx context.Context, src Source, windows bool, now time.Time) ([]Available, error) {
 	var index struct {
 		Releases []struct {
 			Phase    string `json:"support-phase"`
@@ -364,6 +394,10 @@ func (s *Service) dotnetUpdates(ctx context.Context, src Source, now time.Time) 
 		return nil, err
 	}
 	var found []Available
+	rid, ext := "linux-x64", ".tar.gz"
+	if windows {
+		rid, ext = "win-x64", ".zip"
+	}
 	for _, channel := range index.Releases {
 		eol := date(channel.EOL)
 		if !slices.Contains([]string{"active", "maintenance"}, channel.Phase) || (eol != nil && !eol.After(now)) {
@@ -386,7 +420,7 @@ func (s *Service) dotnetUpdates(ctx context.Context, src Source, now time.Time) 
 		}
 		latest := releases.Releases[0]
 		for _, f := range latest.SDK.Files {
-			if f.RID == "linux-x64" && strings.HasSuffix(f.Name, ".tar.gz") && sum512Pattern.MatchString(strings.ToLower(f.Hash)) {
+			if f.RID == rid && strings.HasSuffix(f.Name, ext) && sum512Pattern.MatchString(strings.ToLower(f.Hash)) {
 				found = append(found, Available{Lang: "dotnet", Version: latest.SDK.Version, URL: f.URL, SHA512: strings.ToLower(f.Hash),
 					EOL: eol, NotesURL: latest.Notes})
 			}
@@ -398,9 +432,9 @@ func (s *Service) dotnetUpdates(ctx context.Context, src Source, now time.Time) 
 var rRelease = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // rUpdates: the newest release of R's two newest minor versions, as Posit
-// builds them. Posit publishes no checksums, so the import needs one from
-// elsewhere, such as the firm's Artifactory.
-func (s *Service) rUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+// builds them, or CRAN for Windows. Neither publishes a SHA-256, so the import
+// needs one from elsewhere, such as the firm's Artifactory.
+func (s *Service) rUpdates(ctx context.Context, src Source, windows bool, _ time.Time) ([]Available, error) {
 	var index struct {
 		Versions []string `json:"r_versions"`
 	}
@@ -408,9 +442,13 @@ func (s *Service) rUpdates(ctx context.Context, src Source, _ time.Time) ([]Avai
 		return nil, err
 	}
 	var found []Available
+	build := rBuild
+	if windows {
+		build = rWindows
+	}
 	for _, v := range index.Versions {
 		if rRelease.MatchString(v) {
-			found = append(found, Available{Lang: "r", Version: v, URL: fmt.Sprintf(rBuild, v), NotesURL: "https://cran.r-project.org/doc/manuals/r-release/NEWS.html"})
+			found = append(found, Available{Lang: "r", Version: v, URL: fmt.Sprintf(build, v), NotesURL: "https://cran.r-project.org/doc/manuals/r-release/NEWS.html"})
 		}
 	}
 	found = newestPerLine(found, minor)

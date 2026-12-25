@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -19,9 +20,20 @@ import (
 )
 
 // exportRuntimes writes the artifacts of the default language versions into
-// dir for scripts/build-template.sh to bake in (spec §12.7, §12.22): for each
+// a folder for a template build to bake in (spec §12.7, §12.22): for each
 // runtimes.defaults an attached policy sets, the newest version it matches.
-func exportRuntimes(ctx context.Context, dir string, getenv func(string) string, stdout, stderr io.Writer) int {
+func exportRuntimes(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("runtimes export", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	windows := flags.Bool("windows", false, "the builds for a Windows template")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 1 {
+		_, _ = fmt.Fprintln(stderr, "runtimes export needs the folder to write to")
+		return 2
+	}
+	dir := flags.Arg(0)
 	pool, _, code := connect(ctx, getenv, stderr, false)
 	if code != 0 {
 		return code
@@ -46,7 +58,7 @@ func exportRuntimes(ctx context.Context, dir string, getenv func(string) string,
 	if err != nil {
 		return fail(err)
 	}
-	all, err := runtimes.New(pool).Installable(ctx)
+	all, err := runtimes.New(pool).Installable(ctx, *windows)
 	if err != nil {
 		return fail(err)
 	}
