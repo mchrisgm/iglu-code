@@ -12121,8 +12121,13 @@ simulated tool that follows these pages.
   minute for usage, graphs, the metric and the rule that finds idle cards.
 - **On a shared card the figure is the whole card's.** NVIDIA counts time for the card. So on a shared card,
   one busy igloo hides an idle one.
-- **A slice has no such figure**, only the use of its memory, so the rule never finds an idle one. `gpu.max_running_hours`
-  is what helps there ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
+- **A slice has no such figure**, only the use of its memory. That tells whether a program has it open: NVIDIA's MIG user guide
+  shows 11 to 44 MiB on empty slices and 153 MiB and more for its smallest example, so below 100 MiB nobody does. The agent then
+  says 0, and the rule finds a slice that nobody opened for its whole window. One minute with a program in it, and Iglu does not
+  know.
+- **What is left of [#409](https://github.com/mchrisgm/iglu-code/issues/409)** is a program that keeps a slice open and does nothing, where only `gpu.max_running_hours`
+  helps. NVIDIA's DCGM measures it (`DCGM_FI_PROF_GR_ENGINE_ACTIVE`, or `dcgmi dmon -e 1001`), as root on the node. That needs a card that can be split to
+  build against.
 
 ## D-925: What a Windows igloo is (§12.18, §12.15)
 

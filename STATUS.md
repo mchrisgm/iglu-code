@@ -1134,8 +1134,8 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
 - In the lean mock mode, the seeded igloo is reported missing after a restart, since the mock
   Proxmox keeps nothing (D-620).
 
-- How busy a slice of a graphics card is cannot be measured, so the rule for idle cards does not see
-  slices ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
+- How busy a slice of a graphics card is cannot be measured from inside an igloo, so the rule for idle
+  cards finds a slice only while no program has it open ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
 - Windows igloos lack what D-926 lists, such as jobs and team templates ([#414](https://github.com/mchrisgm/iglu-code/issues/414)).
 - A virtual machine has no NFS drives, and no drive with a shared account where its owner is or was an
   administrator (D-943).

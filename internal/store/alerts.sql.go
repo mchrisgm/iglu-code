@@ -465,7 +465,8 @@ WITH m AS (
     SELECT s.igloo_id, s.user_id, s.minute, (CASE $7::text
                WHEN 'cpu' THEN 100 * s.cpu_used / nullif(s.cores, 0)
                WHEN 'memory' THEN 100.0 * s.memory_used_mb / nullif(s.memory_mb, 0)
-               ELSE CASE WHEN s.gpus > 0 THEN s.gpu_used END END)::float8 AS used
+               ELSE CASE WHEN s.gpus > 0 THEN s.gpu_used END END)::float8 AS used,
+           $7 NOT IN ('cpu', 'memory') AND s.gpu_used IS NULL AND s.gpu_memory_used IS NOT NULL AS unsure
     FROM usage_samples s WHERE s.minute > $2 AND s.running
 )
 SELECT m.igloo_id, m.user_id, avg(m.used)::float8 AS value, max(m.minute)::timestamptz AS last
@@ -473,7 +474,7 @@ FROM m JOIN igloos i ON i.id = m.igloo_id
 WHERE (NOT $1::bool OR i.last_active_at <= $2)
   AND (NOT $3::bool OR NOT EXISTS (SELECT 1 FROM job_runs r WHERE r.igloo_id = m.igloo_id AND r.started_at IS NOT NULL AND (r.ended_at IS NULL OR r.ended_at > $2)))
 GROUP BY m.igloo_id, m.user_id
-HAVING count(m.used) >= $4::int AND CASE WHEN $5::bool THEN avg(m.used) < $6::float8 ELSE avg(m.used) > $6::float8 END
+HAVING count(m.used) >= $4::int AND NOT bool_or(m.unsure) AND CASE WHEN $5::bool THEN avg(m.used) < $6::float8 ELSE avg(m.used) > $6::float8 END
 `
 
 type BusyIgloosParams struct {
@@ -495,7 +496,9 @@ type BusyIgloosRow struct {
 
 // Igloos that used more of what they were given than a percentage, on average
 // and measured in most of the window's minutes; @below turns it round. Nobody
-// used one since the window began when its last activity is older.
+// used one since the window began when its last activity is older. An igloo
+// whose GPU has memory in use but no figure has a slice that a program holds,
+// which may be busy.
 func (q *Queries) BusyIgloos(ctx context.Context, arg BusyIgloosParams) ([]BusyIgloosRow, error) {
 	rows, err := q.db.Query(ctx, busyIgloos,
 		arg.NoInteractive,
