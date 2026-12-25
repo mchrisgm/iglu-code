@@ -84,6 +84,7 @@ read:
 | A policy field, such as `hosting.enabled` or `workspace.apps` | The person's effective value. [The policy reference](policy-reference.md) lists every field. |
 | `data_access` | The data sources they may use, each with `slug`, `classification`, `environment` and `type`. |
 | `permissions` | The admin permissions they hold, from [Roles and permissions](roles-and-permissions.md). |
+| `home` | True where Iglu is one person's, at home. `!home` keeps out what needs other people. |
 
 ```
 hosting.enabled && 'streamlit' in hosting.site_types
@@ -227,6 +228,8 @@ ids of their own that are not listed.
 | Feature Flags | `upgrades-flags` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
+| First Start | `set-up-back`, `set-up-code`, `set-up-later`, `set-up-next`, `set-up-start` |
+| First Start Pages | `github-new-token`, `github-token`, `proxmox-connected`, `set-up-address`, `set-up-domain`, `set-up-name`, `set-up-passcode-again`, `set-up-passcode`, `set-up-provider`, `set-up-zone` |
 | Give Role | `assignment-eligible`, `assignment-group`, `assignment-kind`, `assignment-not-in-use`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
 | Group Edit | `group-barrier-reason`, `group-link-save`, `group-name`, `group-parent`, `group-save` |
 | Group Members | `group-add-people`, `group-barrier-reason`, `group-import-preview`, `group-invite-send` |
@@ -236,6 +239,9 @@ ids of their own that are not listed.
 | Group Values | `settings-add-group-value`, `settings-group-values` |
 | Groups | `group-add`, `group-delete`, `group-edit`, `group-facts`, `group-invite`, `group-link`, `group-members-csv`, `group-members`, `group-pending`, `groups-list`, `groups-new`, `groups-search` |
 | History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-budget`, `object-history`, `object-quotas`, `object-tabs` |
+| Home Connections | `home-github-disconnect`, `home-github-replace`, `home-github-save`, `home-github`, `home-proxmox-change`, `home-proxmox-save`, `home-proxmox` |
+| Home Passcode | `home-forget-device`, `home-passcode-again`, `home-passcode-anywhere-save`, `home-passcode-anywhere`, `home-passcode-new`, `home-passcode-now`, `home-passcode-others`, `home-passcode-save`, `home-passcode` |
+| Home Settings | `home-advanced`, `home-features` |
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `hosting-suggested`, `igloo-hosting` |
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-needs-microsoft`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
 | Igloo Page | `igloo-archive`, `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-event-output`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-recorded`, `igloo-report-problem`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
@@ -276,6 +282,7 @@ ids of their own that are not listed.
 | Profile | `account-subject`, `activate-role-confirm`, `confirm-unlink-button`, `link-oidc-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
+| Proxmox Server | `proxmox-address`, `proxmox-certificate`, `proxmox-connected`, `proxmox-refused`, `proxmox-secret`, `proxmox-storage`, `proxmox-token-help`, `proxmox-token-id` |
 | Pull Request | `igloo-pr-delete`, `igloo-pr-discard`, `igloo-pr-keep`, `igloo-pr-kept`, `igloo-pr-notice`, `igloo-pr-update`, `igloo-pr` |
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
 | Repo Catalog | `branch-protection-identity`, `naming-rule-preview`, `repo-template-upload` |
@@ -305,7 +312,8 @@ ids of their own that are not listed.
 | Shared Page | `shared-igloos`, `shared-list`, `shared-sessions` |
 | Shared Viewer | `shared-commits`, `shared-file`, `shared-show`, `shared-tree`, `shared-viewer`, `shared-waiting`, `support-actions`, `support-end`, `support-open-workspace` |
 | Sharing | `igloo-share-form`, `igloo-share`, `igloo-sharing` |
-| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `team-templates-link`, `usage-link`, `user-menu` |
+| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `home-sections`, `home-settings-link`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `team-templates-link`, `usage-link`, `user-menu` |
+| Sign In | `passcode-enter`, `passcode` |
 | Sign In Test | `sign-in-test-found`, `sign-in-test-start`, `sign-in-test` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-ask-publish`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers`, `site-waiting` |

@@ -4,7 +4,7 @@ title: Install packages from the firm's registries
 summary: pip, npm and friends already point at the firm's mirrors.
 audience: [developer, analyst]
 duration_min: 4
-requires: "igloos.max_igloos > 0"
+requires: "!home && igloos.max_igloos > 0"
 steps:
   - title: Install as usual
     body: "`pip install`, `npm install`, `conda install` and the rest already use the firm's registries. Nothing to configure."

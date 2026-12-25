@@ -1,17 +1,19 @@
 id: get-help
 version: 3
 title: Get help and report a problem
-summary: Help for the page you're on, your firm's support, and telling them what went wrong.
+summary: Help for the page you're on, more help when you are stuck, and telling someone what went wrong.
 audience: [everyone]
 duration_min: 3
 prerequisites: [welcome]
 steps:
   - title: Help for this page
-    body: "The **?** button on every page opens help about that page, plus links to firm support and keyboard shortcuts."
+    body: "The **?** button on every page opens help about that page, plus links to more help and keyboard shortcuts."
     complete_when: { event: help.opened }
   - title: Still stuck?
     body: "Under **Still stuck?** the help panel shows your firm's support link and any other help links it has added."
+    when: "!home"
   - title: Report a problem
     body: "**Report a problem** is there too, and on each igloo's page. Iglu shows you exactly what it would send, with no file contents or commands in it. Nothing goes out until you choose **Send report**."
     target: help-report
     where: under Still stuck? in the help panel
+    when: "!home"

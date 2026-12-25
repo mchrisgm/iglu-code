@@ -39,6 +39,15 @@ func TestExpressionsReadTheEntitlements(t *testing.T) {
 	}
 }
 
+func TestExpressionsKnowAHome(t *testing.T) {
+	if Holds("home", Facts{}) || !Holds("!home", Facts{}) {
+		t.Error("a company counts as a home")
+	}
+	if !Holds("home", Facts{Home: true}) {
+		t.Error("a home does not count as one")
+	}
+}
+
 func TestBadExpressionsAreRefusedWhenSaved(t *testing.T) {
 	for _, expr := range []string{"nope.field", "igloos.max_igloos +", "1 + 2", "'x'", "size('" + string(make([]byte, 600)) + "')",
 		// A field alone that is not on or off never holds, and neither does one that is not there.
