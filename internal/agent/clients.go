@@ -60,7 +60,7 @@ func (s *Server) installClient(ctx context.Context, path string, f release.File)
 	var out []byte
 	switch filepath.Ext(path) {
 	case ".vsix":
-		out, err = s.asCodeServer(ctx, "--install-extension", path, "--force")
+		out, err = s.asEditor(ctx, "--install-extension", path, "--force")
 	case ".gz":
 		s.Runtimes.addin(ctx, s.Runtimes.installedR(), true)
 	case ".whl":

@@ -192,6 +192,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
 	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
 	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
+	mux.HandleFunc("POST /ssh/session", s.sshSession)
+	mux.HandleFunc("POST /settings-sync/export", s.exportSettings)
+	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
+	mux.HandleFunc("POST /settings-sync/extension", s.installExtension)
+	mux.HandleFunc("POST /dotfiles", s.dotfiles)
 	if s.Windows != nil {
 		s.Windows.routes(s, mux)
 	} else {
@@ -241,11 +246,6 @@ func (s *Server) linuxRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /gpu", s.gpu)
 	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /shared/log", s.sharedLog)
-	mux.HandleFunc("POST /ssh/session", s.sshSession)
-	mux.HandleFunc("POST /settings-sync/export", s.exportSettings)
-	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
-	mux.HandleFunc("POST /settings-sync/extension", s.installExtension)
-	mux.HandleFunc("POST /dotfiles", s.dotfiles)
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {

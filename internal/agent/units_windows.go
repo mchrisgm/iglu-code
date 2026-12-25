@@ -398,22 +398,38 @@ func runOnce(u unitStart) (end UnitEnd, _ error) {
 // Shell is a terminal's shell (iglu-agent shell): PowerShell with the variables
 // that the user has now, which the program around it does not know.
 func Shell() error {
-	var t windows.Token
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &t); err != nil {
-		return err
-	}
-	env, err := t.Environ(false)
-	if err := errors.Join(err, t.Close()); err != nil {
-		return err
-	}
-	dir, err := windows.GetSystemDirectory()
+	cmd, err := userProgram("")
 	if err != nil {
 		return err
 	}
-	signal.Notify(make(chan os.Signal, 1), os.Interrupt)                                        // Ctrl+C is for what runs in it
-	cmd := exec.Command(filepath.Join(dir, `WindowsPowerShell\v1.0\powershell.exe`), "-NoLogo") //nolint:gosec,noctx // Windows' own program
-	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = env, os.Stdin, os.Stdout, os.Stderr
+	signal.Notify(make(chan os.Signal, 1), os.Interrupt) // Ctrl+C is for what runs in it
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
+}
+
+// userProgram is PowerShell, or a line for Windows' command processor as its own SSH
+// server has it, with the variables that the user has now.
+func userProgram(line string) (*exec.Cmd, error) {
+	var t windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &t); err != nil {
+		return nil, err
+	}
+	defer func() { _ = t.Close() }()
+	env, err := t.Environ(false)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return nil, err
+	}
+	name, args := `WindowsPowerShell\v1.0\powershell.exe`, "powershell.exe -NoLogo"
+	if line != "" {
+		name, args = "cmd.exe", `cmd.exe /s /c "`+line+`"`
+	}
+	cmd := exec.Command(filepath.Join(dir, name)) //nolint:gosec,noctx // Windows' own program
+	cmd.Env, cmd.SysProcAttr = env, &syscall.SysProcAttr{CmdLine: args}
+	return cmd, nil
 }
 
 // PipeAccess lets the igloo's user write to a pipe of the agent, and read from it:
