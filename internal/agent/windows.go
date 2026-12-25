@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -92,6 +93,37 @@ type Machine interface {
 	SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error
 	// Update installs the security updates there are.
 	Update(ctx context.Context) (agentapi.Patched, error)
+	// SignIn signs the user in without a desktop, and says so unless they are, as
+	// an administrator or not. That is one more of their sessions until the igloo
+	// stops, and units run in it. Those of a sign-in with other rights end.
+	SignIn(user, password string, admin bool) (bool, error)
+	// StartUnit starts a unit unless it runs, with its output going to out if that is
+	// not nil. StopUnit stops it if it runs, and forgets how it ended.
+	StartUnit(name string, u Unit, out *os.File) error
+	StopUnit(name string) error
+	// UnitState says whether a unit runs, and if not how it ended: nil when the
+	// igloo stopped first, or nothing is known of it.
+	UnitState(name string) (running bool, end *UnitEnd)
+	// FreezeUnit stops what a unit runs where it stands.
+	FreezeUnit(name string) error
+}
+
+// Unit is a program that runs as the user until it ends or the agent stops it.
+// Like a unit of systemd it goes on while the agent restarts.
+type Unit struct {
+	Args    []string
+	Dir     string
+	Env     map[string]string // besides the user's own
+	Again   bool              // whenever it ends
+	Timeout time.Duration     // none for 0
+	Memory  int64             // the most bytes it may use, no limit for 0
+}
+
+// UnitEnd is how a unit ended by itself.
+type UnitEnd struct {
+	Code       uint32 `json:"code"`
+	TimedOut   bool   `json:"timed_out,omitempty"`
+	NotStarted bool   `json:"not_started,omitempty"` // its output says why
 }
 
 // Drive is one drive letter for a folder of a file server.
@@ -105,7 +137,8 @@ type Drive struct {
 // routes are the agent's routes that a Windows igloo has. Iglu asks it for
 // nothing else: what is missing here is for Linux only (docs/admin/windows-igloos.md).
 func (w *Windows) routes(s *Server, mux *http.ServeMux) {
-	mux.HandleFunc("POST /sync", func(rw http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /sync", func(rw http.ResponseWriter, r *http.Request) {
+		s.Commands.Drain(r.Context()) // the igloo may stop next
 		s.Sync()
 		rw.WriteHeader(http.StatusNoContent)
 	})
@@ -115,7 +148,7 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 			if err := w.applyConfig(ctx, cfg); err != nil {
 				return err
 			}
-			return s.setLock(cfg.PackagesLocked)
+			return errors.Join(s.setLock(cfg.PackagesLocked), s.Commands.set(cfg.CommandAudit, cfg.CommandRedaction))
 		}
 		give(w, rw, r, 4<<20, agentapi.DesktopConfig, apply, func(c agentapi.Config) { w.cfg = c })
 	})
@@ -228,7 +261,8 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		w.keep(agentapi.DesktopPassword, func() { w.password = in.Password })
-		err = w.secretFiles(w.secrets) // the last password opens them
+		err = errors.Join(w.secretFiles(w.secrets), // the last password opens them
+			w.signIn(r.Context(), in.Sudo))
 	}
 	w.applying.Unlock()
 	var sum string
@@ -242,6 +276,23 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	}
 	rw.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(rw).Encode(agentapi.DesktopReady{CertSHA256: sum})
+}
+
+// signIn has the user signed in without a desktop, with the rights they have now,
+// for the terminal. The caller holds applying.
+func (w *Windows) signIn(ctx context.Context, admin bool) error {
+	password := w.Password()
+	if password == "" {
+		return nil
+	}
+	again, err := w.Machine.SignIn(agentapi.DesktopUser, password, admin)
+	if err != nil {
+		return err
+	}
+	if again {
+		go w.connect(context.WithoutCancel(ctx)) // drives belong to one sign-in
+	}
+	return w.terminal()
 }
 
 // certificate waits for the remote desktop service, which Windows starts late.
@@ -261,28 +312,77 @@ func (w *Windows) certificate(ctx context.Context) (string, error) {
 	}
 }
 
-// applyApps answers for the desktop, the one app a Windows igloo has. Nothing
-// is started: Windows runs its remote desktop service itself.
+// applyApps runs the terminal or stops it. Windows runs the desktop's service
+// itself.
 func (w *Windows) applyApps(rw http.ResponseWriter, r *http.Request) {
 	var req agentapi.AppsRequest
 	if err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 1<<16)).Decode(&req); err != nil {
 		http.Error(rw, "the request cannot be read", http.StatusBadRequest)
 		return
 	}
+	raw, err := json.Marshal(req)
+	if err == nil {
+		_, err = replace(w.appsFile(), raw, 0o600)
+	}
+	if err == nil {
+		w.applying.Lock()
+		err = w.terminal()
+		w.applying.Unlock()
+	}
+	if err != nil {
+		slog.Error("the workspace apps were not applied", "error", err.Error())
+		http.Error(rw, "the workspace apps were not applied", http.StatusInternalServerError)
+		return
+	}
 	rw.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(rw).Encode(agentapi.AppsApplied{Apps: w.apps(r.Context())})
 }
 
+func (w *Windows) appsFile() string { return filepath.Join(w.State, "apps.json") }
+
+// hasTerminal says whether Iglu last asked for the terminal in the browser.
+func (w *Windows) hasTerminal() bool {
+	raw, err := os.ReadFile(w.appsFile())
+	var req agentapi.AppsRequest
+	return err == nil && json.Unmarshal(raw, &req) == nil && slices.Contains(req.Apps, "terminal")
+}
+
+// terminal makes the terminal in the browser what Iglu last asked for (spec
+// §12.15): ttyd, as in a Linux igloo, with PowerShell in it. It waits for the
+// user's password. The caller holds applying.
+func (w *Windows) terminal() error {
+	if !w.hasTerminal() {
+		return w.Machine.StopUnit("terminal")
+	}
+	if w.Password() == "" {
+		return nil
+	}
+	work := filepath.Join(w.Home, "work")
+	return w.Machine.StartUnit("terminal", Unit{Again: true, Dir: work, Args: []string{
+		agentapi.WindowsPrograms + `\ttyd.exe`, "--port", strconv.Itoa(agentapi.AppPorts["terminal"]), "--writable",
+		"--check-origin", // websites open in browsers on the desktop
+		"--cwd", work,    // it crashes without
+		agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}}, nil)
+}
+
 func (w *Windows) apps(ctx context.Context) []agentapi.AppState {
-	st := agentapi.AppState{App: "desktop"}
-	c, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", w.Desktop)
+	out := []agentapi.AppState{appState(ctx, "desktop", w.Desktop, "Windows' remote desktop service does not answer")}
+	if w.hasTerminal() {
+		out = append(out, appState(ctx, "terminal", net.JoinHostPort("127.0.0.1", strconv.Itoa(agentapi.AppPorts["terminal"])), "the terminal does not answer"))
+	}
+	return out
+}
+
+func appState(ctx context.Context, app, address, problem string) agentapi.AppState {
+	st := agentapi.AppState{App: app}
+	c, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", address)
 	if err == nil {
 		_ = c.Close()
 		st.Active = true
 	} else {
-		st.Error = "Windows' remote desktop service does not answer"
+		st.Error = problem
 	}
-	return []agentapi.AppState{st}
+	return st
 }
 
 func (w *Windows) update(s *Server) http.HandlerFunc {
@@ -406,7 +506,10 @@ func (w *Windows) applyConfig(ctx context.Context, cfg agentapi.Config) error {
 	if err := w.Machine.SetValues(codePolicy, map[string]any{"AllowedExtensions": allowed, "TelemetryLevel": "off"}); err != nil {
 		return err
 	}
-	return w.Machine.Account(ctx, agentapi.DesktopUser, "", cfg.Sudo)
+	if err := w.Machine.Account(ctx, agentapi.DesktopUser, "", cfg.Sudo); err != nil {
+		return err
+	}
+	return w.signIn(ctx, cfg.Sudo)
 }
 
 func (w *Windows) packages(cfg agentapi.Config) error {

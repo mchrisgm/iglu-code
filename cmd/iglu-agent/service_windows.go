@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/Microsoft/go-winio"
@@ -50,7 +51,7 @@ func logTo() io.Writer {
 }
 
 // signedIn wakes the agent when somebody signs in to the desktop, or comes back
-// to it.
+// to it, or signs out, when Windows forgets the variables of all their sessions.
 var signedIn = make(chan struct{}, 1)
 
 // serve runs the agent as the service that the template registers, or in a
@@ -91,7 +92,7 @@ func (s service) Execute(_ []string, asked <-chan svc.ChangeRequest, tell chan<-
 			case svc.Interrogate:
 				tell <- now
 			case svc.SessionChange:
-				if r.EventType == windows.WTS_SESSION_LOGON || r.EventType == windows.WTS_REMOTE_CONNECT || r.EventType == windows.WTS_SESSION_UNLOCK {
+				if slices.Contains([]uint32{windows.WTS_SESSION_LOGON, windows.WTS_REMOTE_CONNECT, windows.WTS_SESSION_UNLOCK, windows.WTS_SESSION_LOGOFF}, r.EventType) {
 					select {
 					case signedIn <- struct{}{}:
 					default:
@@ -111,9 +112,17 @@ func (s service) Execute(_ []string, asked <-chan svc.ChangeRequest, tell chan<-
 
 // subcommand is what the agent does when it is started for one thing only.
 func subcommand(_ context.Context, args []string) (bool, error) {
-	if len(args) == 1 && args[0] == "announce" {
+	if len(args) != 1 {
+		return false, nil
+	}
+	switch args[0] {
+	case "announce":
 		agent.Announce()
 		return true, nil
+	case "unit":
+		return true, agent.RunUnit(os.Stdin)
+	case "shell":
+		return true, agent.Shell()
 	}
 	return false, nil
 }
@@ -168,18 +177,26 @@ func prepare(state string) error {
 }
 
 // equip gives the agent what a Windows igloo has.
-func equip(_ context.Context, srv *agent.Server, _ string, _ *agent.Callers) {
+func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Callers) {
+	m := &agent.System{Program: srv.Update.Path, Units: filepath.Join(srv.Dir, "units")}
 	w := &agent.Windows{
-		Machine: agent.System{Program: srv.Update.Path}, Broker: srv.Broker,
+		Machine: m, Broker: srv.Broker,
 		Public: agentapi.WindowsPublic, Run: agentapi.WindowsRun, Home: agentapi.WindowsHome, State: srv.Dir,
 		Desktop: net.JoinHostPort("127.0.0.1", "3389"),
 	}
 	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()
+	srv.Jobs, srv.Sites = agent.WindowsJobs(iglu, srv.Dir, client(30*time.Second), m), agent.WindowsSites(callers, srv.Dir, m)
+	srv.Commands = agent.WindowsCommands(iglu, srv.Dir, client(30*time.Second), w)
 	srv.Git, srv.Work = agent.WindowsGit(w), agent.Work{Dir: filepath.Join(agentapi.WindowsHome, "work"), Owner: func() (int, int, error) { return 0, 0, nil }}
 }
 
 func resume(ctx context.Context, srv *agent.Server) {
 	go agent.GrowDisk(ctx)
+	srv.Sites.Restore(ctx)
+	srv.Jobs.Restore(ctx)
+	if err := srv.Commands.Listen(ctx); err != nil {
+		slog.Error("typed commands cannot be recorded", "error", err.Error())
+	}
 	go func() {
 		for {
 			select {
@@ -199,7 +216,7 @@ func recheck(ctx context.Context, srv *agent.Server) {
 	srv.Windows.Bring(ctx)
 }
 
-func stop(context.Context, *agent.Server) {}
+func stop(ctx context.Context, srv *agent.Server) { srv.Commands.Close(ctx) }
 
 // The sockets are in a folder that only the igloo's user may use (agent.Private).
 func listenGitSocket(path string) (net.Listener, error) { return listen(path) }
@@ -210,7 +227,7 @@ func listenEditorSockets() (ls []net.Listener, err error) {
 		ls = append(ls, l)
 	}
 	// For those who may use the folder of the sockets. go-winio refuses other computers.
-	pipe, pipeErr := winio.ListenPipe(agentapi.EditorPipe, &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;RD)"})
+	pipe, pipeErr := winio.ListenPipe(agentapi.EditorPipe, &winio.PipeConfig{SecurityDescriptor: agent.PipeAccess})
 	if pipeErr == nil {
 		ls = append(ls, pipe)
 	}

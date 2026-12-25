@@ -26,6 +26,11 @@ func TestAnIgloosAppsAreItsChoiceThatTheTemplateShips(t *testing.T) {
 	if got := AppsOf([]byte(`{"workspace.apps":["jupyterlab"]}`), []string{"vscode"}); len(got) != 0 {
 		t.Errorf("a template without JupyterLab gave %v", got)
 	}
+	for settings, want := range map[string]string{`{}`: "desktop", `{"workspace.apps":["vscode"],"workspace.default_app":"terminal","features.terminal":true}`: "desktop terminal"} {
+		if got := strings.Join(AppsOf([]byte(settings), []string{"desktop", "terminal"}), " "); got != want {
+			t.Errorf("in Windows, %s: %q, want %q", settings, got, want)
+		}
+	}
 	for apps, ok := range map[string]bool{"vscode": true, "vscode jupyterlab": true, "": false, "vscode vscode": false, "emacs": false} {
 		list := strings.Fields(apps)
 		if err := checkApps(list); (err == nil) != ok {

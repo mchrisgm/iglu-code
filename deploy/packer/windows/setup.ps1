@@ -64,6 +64,8 @@ if ($build.languages -contains 'oracle') { # its Instant Client
 if ($build.languages -contains 'python') {
     Invoke-Program (Get-Pinned python.exe 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe' `
             6151191BC5710E215E92EDD214056313415330105E563C8028B78054539DABAE) '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0'
+    # What a notebook job runs with (spec §23.1).
+    Invoke-Program 'C:\Program Files\Python314\python.exe' '-m', 'pip', 'install', '--disable-pip-version-check', 'papermill==2.7.0', 'ipykernel==7.4.0'
 }
 if ($build.languages -contains 'r') {
     Invoke-Program (Get-Pinned r.exe 'https://cloud.r-project.org/bin/windows/base/old/4.6.2/R-4.6.2-win.exe' `
@@ -103,6 +105,9 @@ New-Item -ItemType Directory -Force "$programs\python", $state | Out-Null
 Copy-Item "$PSScriptRoot\iglu-agent.exe", "$PSScriptRoot\iglu-data.exe" $programs
 Copy-Item "$PSScriptRoot\iglu_data.py" "$programs\python"
 Copy-Item "$PSScriptRoot\start-here.html" $programs
+# The terminal in the browser (spec §12.15), as in a Linux igloo.
+Copy-Item (Get-Pinned ttyd.exe 'https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.win32.exe' `
+        E33A27501B10B96981335BCBA938B1145C7F52551A343E72160F00AB71832B37) $programs
 # The tutorial on the desktop (spec §29.3).
 Set-Content -Encoding Ascii 'C:\Users\Public\Desktop\Start here.url' "[InternetShortcut]`r`nURL=file:///C:/Program%20Files/Iglu/start-here.html"
 Import-Certificate -FilePath "$PSScriptRoot\iglu-internal-ca.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
@@ -151,14 +156,17 @@ $service = "`"$programs\iglu-agent.exe`" -iglu $($build.iglu_url) -build-id $($b
 New-Service -Name iglu-agent -DisplayName 'Iglu agent' -BinaryPathName $service -StartupType Manual | Out-Null
 Invoke-Program sc.exe 'failure', 'iglu-agent', 'reset=', '0', 'actions=', 'restart/5000'
 Set-Service -Name cloudbase-init -StartupType Manual
-# Iglu reaches the agent and the desktop. Which addresses may is up to the
+# Iglu reaches the agent, the terminal, the desktop and the hosted sites. Which addresses may is up to the
 # igloo's firewall on Proxmox (spec §7).
-New-NetFirewallRule -Name iglu -DisplayName 'Iglu' -Direction Inbound -Protocol TCP -LocalPort 8081, 3389 -Action Allow | Out-Null
+New-NetFirewallRule -Name iglu -DisplayName 'Iglu' -Direction Inbound -Protocol TCP -LocalPort 8081, 8084, 3389, '40000-41999' -Action Allow | Out-Null
 
 function Set-Machine([string]$key, [string]$name, $value) {
     if (-not (Test-Path "HKLM:\$key")) { New-Item -Path "HKLM:\$key" -Force | Out-Null }
     Set-ItemProperty -Path "HKLM:\$key" -Name $name -Value $value
 }
+# Windows 11 runs no scripts by itself, and so not PowerShell's profiles, one of
+# which records typed commands (spec §12.13). Windows Server has this already.
+Set-Machine 'SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell' ExecutionPolicy 'RemoteSigned'
 Set-Machine 'SOFTWARE\Policies\Microsoft\VSCode' UpdateMode 'none' # a new template brings the next version
 # No questions and no wait at the first sign-in.
 Set-Machine 'SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1

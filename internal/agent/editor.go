@@ -105,9 +105,6 @@ func (s *Server) Socket() http.Handler {
 // (spec §12.20). They are read live, so they never wait for Iglu.
 func (s *Server) hostablePorts() []agentapi.EditorPort {
 	out := []agentapi.EditorPort{}
-	if s.Windows != nil {
-		return out // no sites are hosted from a Windows igloo
-	}
 	for _, l := range s.listeners() { // sorted by port; one row for each
 		if agentapi.Hostable(l.Port) && (len(out) == 0 || out[len(out)-1].Port != l.Port) {
 			out = append(out, agentapi.EditorPort{Port: l.Port, Process: l.Process})

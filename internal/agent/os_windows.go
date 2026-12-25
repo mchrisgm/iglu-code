@@ -14,9 +14,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -55,6 +57,24 @@ func lchown(*os.Root, string, int, int) error { return nil }
 
 func lchownPath(string, int, int) error { return nil }
 
+func chown(*os.File, int, int) error { return nil }
+
+// shortName is the form of the second name that Windows gives a file: .git is
+// GIT~1 as well.
+var shortName = regexp.MustCompile(`^[^.]{1,6}~[0-9]+(\.[^.]{0,3})?$`).MatchString
+
+// onDisk is where a path that Iglu names is. Iglu names a Linux igloo's, whose
+// home folder has its counterpart in Windows; the rest is under root.
+func onDisk(root, name string) string {
+	if name == devHome {
+		return agentapi.WindowsHome
+	}
+	if rel, ok := inHome(name); ok {
+		return filepath.Join(agentapi.WindowsHome, filepath.FromSlash(rel))
+	}
+	return filepath.Join(root, name)
+}
+
 func deviceOf(string) (uint64, bool) { return 0, false }
 
 func diskSpace(root string) (total, used uint64) {
@@ -83,6 +103,11 @@ func onTmpfs(dir string) error { return fmt.Errorf("%s: %w", dir, errors.ErrUnsu
 type System struct {
 	// Program is the agent itself, which a session runs with "announce".
 	Program string
+	// Units is the folder that remembers the units (units_windows.go).
+	Units string
+
+	mu  sync.Mutex
+	own windows.Token // the user's sign-in without a desktop; 0 before SignIn
 }
 
 var (
@@ -130,7 +155,7 @@ func GrowDisk(ctx context.Context) {
 
 // Account implements Machine. The user's folders are made with the account:
 // Windows makes them at the first sign-in, and Iglu clones before that.
-func (System) Account(ctx context.Context, user, password string, admin bool) error {
+func (*System) Account(ctx context.Context, user, password string, admin bool) error {
 	if _, err := powershell(ctx, accountScript, map[string]any{"user": user, "password": password, "admin": admin}); err != nil {
 		return fmt.Errorf("the account %s: %w", user, err)
 	}
@@ -179,7 +204,7 @@ func makeProfile(user string) error {
 }
 
 // Update implements Machine.
-func (System) Update(ctx context.Context) (agentapi.Patched, error) {
+func (*System) Update(ctx context.Context) (agentapi.Patched, error) {
 	ctx, cancel := context.WithTimeout(ctx, agentapi.PatchTimeout-30*time.Second)
 	defer cancel()
 	out, err := powershell(ctx, updatesScript, struct{}{})
@@ -195,7 +220,7 @@ func (System) Update(ctx context.Context) (agentapi.Patched, error) {
 
 // WinHTTP implements Machine.
 // Source: https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-winhttp
-func (System) WinHTTP(ctx context.Context, proxy, bypass string) error {
+func (*System) WinHTTP(ctx context.Context, proxy, bypass string) error {
 	dir, err := windows.GetSystemDirectory()
 	if err != nil {
 		return err
@@ -211,7 +236,7 @@ func (System) WinHTTP(ctx context.Context, proxy, bypass string) error {
 }
 
 // SetValues implements Machine.
-func (System) SetValues(key string, values map[string]any) error {
+func (*System) SetValues(key string, values map[string]any) error {
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, key, registry.SET_VALUE)
 	if err != nil {
 		return fmt.Errorf(`HKLM\%s: %w`, key, err)
@@ -244,7 +269,7 @@ func setValues(k registry.Key, values map[string]any) error {
 }
 
 // Value implements Machine.
-func (System) Value(key, name string) (string, error) {
+func (*System) Value(key, name string) (string, error) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, key, registry.QUERY_VALUE)
 	if errors.Is(err, registry.ErrNotExist) {
 		return "", nil
@@ -264,7 +289,7 @@ func (System) Value(key, name string) (string, error) {
 }
 
 // Subkeys implements Machine.
-func (System) Subkeys(key string) ([]string, error) {
+func (*System) Subkeys(key string) ([]string, error) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, key, registry.ENUMERATE_SUB_KEYS)
 	if errors.Is(err, registry.ErrNotExist) {
 		return nil, nil
@@ -277,7 +302,7 @@ func (System) Subkeys(key string) ([]string, error) {
 }
 
 // DeleteKey implements Machine.
-func (System) DeleteKey(key string) error {
+func (*System) DeleteKey(key string) error {
 	err := registry.DeleteKey(registry.LOCAL_MACHINE, key)
 	if errors.Is(err, registry.ErrNotExist) {
 		return nil
@@ -314,7 +339,7 @@ func eachRoot(store windows.Handle, fn func(c *windows.CertContext, der []byte) 
 }
 
 // Trust implements Machine.
-func (m System) Trust(ders [][]byte) error {
+func (m *System) Trust(ders [][]byte) error {
 	want := map[string][]byte{}
 	for _, der := range ders {
 		want[agentapi.Fingerprint(der)] = der
@@ -369,7 +394,7 @@ func (m System) Trust(ders [][]byte) error {
 }
 
 // Roots implements Machine.
-func (System) Roots() ([]byte, error) {
+func (*System) Roots() ([]byte, error) {
 	store, err := roots()
 	if err != nil {
 		return nil, err
@@ -385,7 +410,7 @@ func (System) Roots() ([]byte, error) {
 }
 
 // Sessions implements Machine.
-func (System) Sessions(user string) ([]uint32, error) {
+func (m *System) Sessions(user string) ([]uint32, error) {
 	sid, _, _, err := windows.LookupSID("", user)
 	if errors.Is(err, windows.ERROR_NONE_MAPPED) {
 		return nil, nil // no account yet
@@ -400,6 +425,10 @@ func (System) Sessions(user string) ([]uint32, error) {
 	}
 	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(first)))
 	var out []uint32
+	if t, err := m.tokenOf(noDesktop); err == nil {
+		out = append(out, noDesktop)
+		_ = t.Close()
+	}
 	for _, s := range unsafe.Slice(first, n) {
 		if s.State != windows.WTSActive && s.State != windows.WTSDisconnected {
 			continue
@@ -423,9 +452,9 @@ const given = "IGLU_VARIABLES"
 // SetVars implements Machine. They go into the Volatile Environment of the user's
 // part of the registry, which Windows keeps in memory only and empties when the
 // user signs out.
-func (m System) SetVars(session uint32, vars map[string]string) error {
-	var t windows.Token
-	if err := windows.WTSQueryUserToken(session, &t); err != nil {
+func (m *System) SetVars(session uint32, vars map[string]string) error {
+	t, err := m.tokenOf(session)
+	if err != nil {
 		return err
 	}
 	defer func() { _ = t.Close() }()
@@ -452,7 +481,7 @@ func (m System) SetVars(session uint32, vars map[string]string) error {
 	}
 	slices.Sort(names)
 	values[given] = strings.Join(names, " ")
-	if err := setValues(k, values); err != nil {
+	if err := setValues(k, values); err != nil || session == noDesktop { // where each program reads them when it starts
 		return err
 	}
 	return m.announce(t)
@@ -495,7 +524,7 @@ func volatileKey(path string) (registry.Key, error) {
 // announce has the session's programs read their variables again. Only a program
 // on the user's own desktop can say so to the others there, so the agent starts
 // itself on it; it is given nothing.
-func (m System) announce(t windows.Token) error {
+func (m *System) announce(t windows.Token) error {
 	program, err := windows.UTF16PtrFromString(m.Program)
 	if err != nil {
 		return err
@@ -527,9 +556,9 @@ func Announce() {
 }
 
 // asUser runs fn as the user of the session: drive letters belong to one sign-in.
-func asUser(session uint32, fn func() error) error {
-	var t windows.Token
-	if err := windows.WTSQueryUserToken(session, &t); err != nil {
+func (m *System) asUser(session uint32, fn func() error) error {
+	t, err := m.tokenOf(session)
+	if err != nil {
 		return err
 	}
 	defer func() { _ = t.Close() }()
@@ -563,7 +592,7 @@ func as(t windows.Token, fn func() error) error {
 //
 // shortcut: an old key stays in the user's folder, with its certificate about 3 KB
 // for each start. Remove them when somebody minds.
-func (System) SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error {
+func (*System) SecretFiles(user, password string, newKey bool, dirs map[string]map[string]string) error {
 	sid, _, _, err := windows.LookupSID("", user)
 	if err != nil {
 		return err
@@ -685,13 +714,13 @@ type netResource struct {
 
 // Map implements Machine.
 // Source: https://learn.microsoft.com/en-us/windows/win32/api/winnetwk/nf-winnetwk-wnetaddconnection2w
-func (m System) Map(session uint32, d Drive) error {
+func (m *System) Map(session uint32, d Drive) error {
 	const (
 		disk           = 1
 		temporary      = 0x4 // Windows does not write it down
 		requirePrivacy = 0x8000
 	)
-	return asUser(session, func() error {
+	return m.asUser(session, func() error {
 		switch now := connected(d.Letter); {
 		case strings.EqualFold(now, d.Share):
 			return nil
@@ -730,8 +759,8 @@ func (m System) Map(session uint32, d Drive) error {
 }
 
 // Unmap implements Machine.
-func (System) Unmap(session uint32, letter string) error {
-	return asUser(session, func() error {
+func (m *System) Unmap(session uint32, letter string) error {
+	return m.asUser(session, func() error {
 		if connected(letter) == "" {
 			return nil
 		}

@@ -109,6 +109,7 @@ rebuild the template each month, after Microsoft's updates come out.
 | **Virtual machine sizes** (`workspace.vm_sizes`) | Windows 11 needs [2 cores, 4 GB of memory and 64 GB of disk](https://learn.microsoft.com/windows/whats-new/windows-11-requirements) at the least. With 8 GB it is pleasant to use |
 | **File download**, **File upload** (`features.file_download`, `features.file_upload`) | See [below](#clipboard-and-files) |
 | **Administrator rights in the igloo** (`features.sudo`) | See [below](#administrator-rights) |
+| **Terminal** (`features.terminal`) | [PowerShell in a browser tab](#powershell-in-the-browser), beside the desktop |
 | **Desktop session recording** (`audit.session_recording`) | See [below](#recording) |
 
 People then choose **Windows virtual machine** under **Kind** in the New igloo dialog, and Learn offers them a tutorial.
@@ -121,6 +122,30 @@ belongs in `C:\Users\iglu`, and the igloo's repository is in its folder `work`. 
 **Start here** on the desktop explains the rest to them.
 
 Sound comes out of the browser. Microphones and printers are not passed on.
+
+### PowerShell in the browser
+
+With **Terminal** in the policy and in the igloo's settings, the igloo's **Open** menu offers a terminal too. It runs Windows'
+own PowerShell as the igloo's user, in the folder `work`, with the same variables, secrets, network drives and git sign-in as the
+desktop, and works while nobody has the desktop open. A program with a window does not show there: start it on the desktop.
+
+Several tabs are several shells. Closing one ends its shell, and what still runs in it. The terminal is the owner's alone. Guests and
+support staff see the desktop.
+
+It comes with the template, so igloos of an older template have it after an [update](templates.md).
+
+### Jobs, sites and tunnels
+
+[Jobs](jobs.md), [hosted sites](hosting.md) and the tunnels of the [iglu command](command-line.md) follow the same policies as in
+Linux igloos. They run as the igloo's user, with the variables, secrets and network drives of the terminal, whether or not anybody
+has the desktop open. Three things differ:
+
+- A program is ended at once when a job is cancelled, runs out of time or its site is paused. Windows has no signal that asks it to finish first.
+- What runs ends when the person gets or loses administrator rights. A site's program starts again by itself, a job does not.
+- The remote desktop itself (port 3389) can be neither hosted nor tunnelled, because that would get round its recording.
+
+The work folder is `C:\Users\iglu\work`. A script runs as `powershell` with the arguments `-File` and its name. A notebook job needs a template made `--with python`.
+All of this comes with the template, so rebuild it for igloos you made before.
 
 ### Working together
 
@@ -152,6 +177,9 @@ one that had them before, because a program that was installed then may still be
 resetting the igloo does not change that: the person needs a new igloo. Sources that sign in as the person
 themselves work either way.
 
+Windows settles someone's rights when they sign in. A change of the setting counts on the desktop at the next sign-in. The terminal
+ends and starts again with the new rights at once.
+
 ### Data
 
 People attach sources as in a Linux igloo:
@@ -168,17 +196,21 @@ People attach sources as in a Linux igloo:
 
 ### Secrets
 
-What Iglu gives an igloo are variables of the desktop's session, which Windows keeps in memory, and files in
+What Iglu gives an igloo are variables of the desktop's and the terminal's sessions, which Windows keeps in memory, and files in
 `C:\ProgramData\Iglu\run`. Windows encrypts those files with a key that needs the desktop's password. Iglu makes a new
 password at each start and stores it nowhere in the igloo, so save points, backups and the disk itself hold nothing that can be read.
 Somebody with [administrator rights](#administrator-rights) in the igloo can still get at them while it runs.
 
 ## Recording
 
-A Windows desktop has no command line that Iglu could log, so it records the screen. That is what
-[command audit](command-audit.md) becomes here: recording is on when a policy sets **Desktop session recording**, or
-asks for command audit, or when the person turns it on for their igloo. A data source that asks for
+A Windows igloo is recorded in two ways at once: the screen of its desktop, and the commands typed in PowerShell, on the desktop and in the
+browser ([Command audit](command-audit.md)). Both are on when a policy sets **Desktop session recording** or **Command
+audit**, or when the person turns recording on for their igloo: with one of the two alone, the other way in would leave no trace. A data source that asks for
 command audit attaches only to a Windows igloo that is recorded.
+
+Commands are recorded in Windows PowerShell and in PowerShell 7, if you install it. What people type into `cmd.exe`, the PowerShell ISE or
+another program is only on the recording of the screen. Commands typed on the desktop are marked `desktop`. While
+[guests](collaboration.md) use its keyboard, the recording of the screen shows who was there.
 
 **A recording shows everything that was on the screen**, which includes private messages someone
 opened. Go through [the same questions first](command-audit.md#before-you-turn-it-on), with HR and legal. People see that they are recorded, in the
@@ -193,8 +225,8 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
 
 ## What a Windows igloo does not have
 
-- a terminal in the browser, VS Code in the browser, JupyterLab and RStudio (programs in Windows take their place);
-- Docker, [jobs](jobs.md), [hosted sites](hosting.md), and tunnels of the [iglu command](command-line.md);
+- VS Code in the browser, JupyterLab and RStudio (programs in Windows take their place);
+- Docker;
 - a [local editor](local-editor.md) over SSH, [settings sync](settings-sync.md) and dotfiles;
 - the catalogue of [language versions](runtimes.md) and a repository's own setup steps
   ([repo-setup.md](repo-setup.md));

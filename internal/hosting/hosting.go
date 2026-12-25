@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -22,7 +21,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
-	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 )
@@ -471,9 +469,6 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 	if l.Zone == "" {
 		return store.Site{}, refuse("no_zone", "Hosting has no web zone yet. An admin sets one in Settings → Hosting & web names.")
 	}
-	if ig.WorkspaceKind == entitlements.KindWindowsVM {
-		return store.Site{}, refuse("windows", "Windows igloos cannot host sites. Use a Linux igloo for this one.")
-	}
 	if !l.Enabled {
 		return store.Site{}, refuse("not_entitled", "Hosting sites is not part of your access.")
 	}
@@ -532,12 +527,9 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 			row.ProcessJson = raw
 		}
 	default:
-		folder := path.Clean("/" + strings.TrimPrefix(d.Folder, "/"))
-		if !strings.HasPrefix(d.Folder, "/") {
-			folder = path.Join(workRoot, d.Folder)
-		}
+		folder := agentapi.InWork(d.Folder)
 		if folder != workRoot && !strings.HasPrefix(folder, workRoot+"/") {
-			return store.Site{}, refuse("folder", "Host a folder inside %s.", workRoot)
+			return store.Site{}, refuse("folder", "Host a folder inside the work folder.")
 		}
 		row.Folder = pgtype.Text{String: folder, Valid: true}
 		if d.IndexFile != "" {
@@ -620,7 +612,7 @@ func free(rows []store.SitePortsOfIglooRow, base int32, of func(store.SitePortsO
 // checkProcess checks a managed process's start command (spec §24.2).
 func checkProcess(p *Process) error {
 	if p.Workdir != "" {
-		p.Workdir = path.Clean(p.Workdir)
+		p.Workdir = agentapi.InWork(p.Workdir)
 	}
 	// The agent refuses what this refuses, and then serves none of the sites.
 	if err := agentapi.CheckJobCommand(p.Argv, cmp.Or(p.Workdir, workRoot), p.Env); err != nil {

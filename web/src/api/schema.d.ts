@@ -5089,7 +5089,7 @@ export interface paths {
          * The recorded sessions of Windows desktops.
          * @description Needs `command_audit.read` (spec §12.18). Newest first, of the igloos
          *     of one person or that they used, of one igloo, or both. Windows
-         *     igloos have these in place of recorded commands. Every read is
+         *     igloos have these beside their recorded commands. Every read is
          *     audited as `session_recording.list` with its reason before anything
          *     is returned.
          */

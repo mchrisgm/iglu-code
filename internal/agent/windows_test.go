@@ -41,6 +41,59 @@ type fakeMachine struct {
 	files    map[string]map[string]string // secret files by folder
 	opens    string                       // the password that opens them
 	newKeys  int                          // how many times they got a new key
+	units    map[string]Unit
+	rights   bool // of the sign-in that they run in
+	starts   int
+	ends     map[string]*UnitEnd
+	frozen   []string
+}
+
+func (m *fakeMachine) SignIn(_, _ string, admin bool) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if slices.Contains(m.sessions, 0) && m.rights == admin {
+		return false, nil
+	}
+	if !slices.Contains(m.sessions, 0) {
+		m.sessions = append(m.sessions, 0)
+	}
+	m.rights, m.units = admin, map[string]Unit{}
+	return true, nil
+}
+
+func (m *fakeMachine) StartUnit(name string, u Unit, _ *os.File) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !slices.Contains(m.sessions, 0) {
+		return errors.New("the user is not signed in")
+	}
+	if _, ok := m.units[name]; !ok {
+		m.units[name] = u
+		m.starts++
+	}
+	return nil
+}
+
+func (m *fakeMachine) StopUnit(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.units, name)
+	delete(m.ends, name)
+	return nil
+}
+
+func (m *fakeMachine) UnitState(name string) (bool, *UnitEnd) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, running := m.units[name]
+	return running, m.ends[name]
+}
+
+func (m *fakeMachine) FreezeUnit(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.frozen = append(m.frozen, name)
+	return nil
 }
 
 func (m *fakeMachine) Account(_ context.Context, _, password string, admin bool) error {
@@ -149,7 +202,7 @@ func (m *fakeMachine) mapped() map[string]Drive {
 func windowsIgloo(t *testing.T) (*Windows, *fakeMachine, func(path string, in any) (int, string)) {
 	t.Helper()
 	dir := t.TempDir()
-	m := &fakeMachine{keys: map[string]map[string]any{}, vars: map[uint32]map[string]string{}, drives: map[string]Drive{}}
+	m := &fakeMachine{keys: map[string]map[string]any{}, vars: map[uint32]map[string]string{}, drives: map[string]Drive{}, units: map[string]Unit{}}
 	w := &Windows{Machine: m, Public: filepath.Join(dir, "ProgramData/Iglu/public"), Run: filepath.Join(dir, "ProgramData/Iglu/run"), Home: filepath.Join(dir, "Users/iglu"), State: filepath.Join(dir, "ProgramData/Iglu/state")}
 	for _, d := range []string{w.Public, w.Home, w.State} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
@@ -386,6 +439,37 @@ func TestIgluLearnsThatAWindowsIglooHasNothingYet(t *testing.T) {
 	}
 	if apps := w.apps(t.Context()); len(apps) != 1 || apps[0].App != "desktop" || !apps[0].Active {
 		t.Errorf("apps %+v", apps)
+	}
+}
+
+func TestATerminalRunsInWindowsWhileIgluAsksForIt(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	w.Desktop, _ = fakeRDP(t)
+	desktop := agentapi.Desktop{Password: "a-long-password-1!"}
+	with := agentapi.AppsRequest{Apps: []string{"desktop", "terminal"}}
+	if code, body := post("/desktop", desktop); code != http.StatusOK || m.units["terminal"].Args != nil {
+		t.Fatalf("%d %s, units %v", code, body, m.units)
+	}
+	if code, body := post("/apps/apply", with); code != http.StatusOK || !strings.Contains(body, `"app":"terminal","active":false`) { // nothing listens here
+		t.Errorf("%d %s", code, body)
+	}
+	if u := m.units["terminal"]; !u.Again || u.Dir != filepath.Join(w.Home, "work") || !slices.Contains(u.Args, "8084") {
+		t.Errorf("the terminal is %+v", u)
+	}
+	// After a restart of the igloo it waits for the user's sign-in.
+	m.sessions, m.units, w.password = nil, map[string]Unit{}, ""
+	if code, body := post("/apps/apply", with); code != http.StatusOK || len(m.units) > 0 {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+	if code, body := post("/desktop", desktop); code != http.StatusOK || len(m.units) != 1 {
+		t.Errorf("%d %s, units %v", code, body, m.units)
+	}
+	// Rights that change count at once, in a terminal that starts again.
+	if code, body := post("/apply-config", agentapi.Config{Sudo: true}); code != http.StatusOK || !m.rights || len(m.units) != 1 {
+		t.Errorf("%d %s, an administrator's sign-in: %v, units %v", code, body, m.rights, m.units)
+	}
+	if code, body := post("/apps/apply", agentapi.AppsRequest{Apps: []string{"desktop"}}); code != http.StatusOK || len(m.units) > 0 || strings.Contains(body, "terminal") {
+		t.Errorf("%d %s, units %v", code, body, m.units)
 	}
 }
 

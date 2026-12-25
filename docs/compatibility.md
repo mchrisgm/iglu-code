@@ -31,6 +31,8 @@ older agents do not have, and Iglu works with the current number and the one bef
 | 1 | The agent of a Windows igloo hands out its log, and looks at locked package settings again | The live console and problem reports say that the log could not be read. Locked settings are written once and not looked at again |
 | 1 | A Windows igloo has secrets as files, sign-ins for package registries, and the registries of Maven, Gradle, cargo and R | Those are missing in the igloo. Secrets that are variables arrive |
 | 1 | The agent of a Windows igloo answers Iglu's extension in VS Code, and makes an ODBC data source for Oracle | The extension says that the igloo's agent does not answer. An Oracle source has no ODBC name there |
+| 1 | A Windows igloo has PowerShell in the browser, and records the commands typed in PowerShell | The igloo has its desktop alone, whose screen is recorded. No typed commands arrive |
+| 1 | A Windows igloo runs jobs, hosted sites and tunnels | A job there fails, and its run says to move the igloo to the template's newest version. Sites do not come online, and tunnels do not open |
 
 Iglu needs protocol 0 or newer today. An igloo whose agent is older than Iglu works with is marked
 **Too old** in **Admin → Upgrades**, and features that need a newer agent stay off in it.

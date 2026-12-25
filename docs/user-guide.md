@@ -166,8 +166,13 @@ its desktop in a browser tab. You are signed in already.
   drives have letters. Attach both on the igloo's page.
 - Closing the tab leaves your programs running. **Finish** saves the igloo and stops Windows, so save your documents first.
 
-If copying or files do not work, your firm does not allow them. The igloo has no terminal in the browser, jobs or
-hosting of its own.
+If your firm allows a terminal, **Open** offers one as well: PowerShell in a browser tab, in your folder `work`. A program with a
+window opens only on the desktop.
+
+If copying or files do not work, your firm does not allow them.
+
+Jobs and hosted sites work as in any other igloo. For a script, choose `powershell` as the program and give it the arguments `-File` and
+the script's name. Folders are inside `C:\Users\iglu\work`.
 
 ## Jobs
 <!-- routes: /jobs -->
@@ -571,7 +576,7 @@ of VS Code and JupyterLab, and a line at the top of each new terminal.
 - Only command auditors can read them, and each time they have to give a reason, which goes in the
   audit log. Admins cannot read them.
 
-In a Windows igloo your firm may have the **desktop** recorded in place of commands: everything on the screen, but
+In a Windows igloo that is what you type in PowerShell, and the **desktop** is recorded too: everything on the screen, but
 not your key presses. The dialog and a line above the desktop say so. The same people can play a recording, under
 the same rules.
 

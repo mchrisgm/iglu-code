@@ -533,6 +533,9 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 		if err := r.desktop(ctx, t, agent, settings, st.Desktop); err != nil {
 			return nil, nil, err
 		}
+		if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+			return nil, nil, err
+		}
 		if err := r.editor(ctx, t, agent, settings, st); err != nil && !tooOld(err) {
 			return nil, nil, err
 		}
@@ -971,7 +974,7 @@ func (r *Reconciler) policies(ctx context.Context, t store.ReconcileTargetsRow, 
 // agentConfig pushes the configuration the settings call for, if the agent
 // last applied something else.
 func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) (agentapi.Config, error) {
-	cfg, err := r.svc.agentConfig(ctx, t.ID, t.OwnerID, settings)
+	cfg, err := r.svc.agentConfig(ctx, t.ID, t.OwnerID, t.WorkspaceKind, settings)
 	if err != nil {
 		return cfg, err
 	}

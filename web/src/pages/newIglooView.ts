@@ -37,8 +37,8 @@ export function withinSizes(settings: Record<string, unknown>, ents: Map<string,
   return out
 }
 
-// What a Windows igloo does not have (spec §12.18, D-926). It is its desktop that is recorded, not commands.
-const notInWindows = /^(features\.(terminal|docker)|workspace\.(apps|default_app)|(sync|jobs|hosting|gpu)\..+|audit\.command_audit|hygiene\.secret_scanning)$/
+// What a Windows igloo does not have (spec §12.18, D-926). Recording its desktop records its commands too.
+const notInWindows = /^(features\.docker|workspace\.(apps|default_app)|(sync|gpu)\..+|audit\.command_audit|hygiene\.secret_scanning)$/
 
 /** The fields an igloo of this kind has: only a virtual machine's memory can be saved, and only a Windows desktop recorded. */
 export const fieldsOf = (fields: SettingDefinition[], kind: WorkspaceKind) =>
@@ -134,7 +134,7 @@ export function chipFor(e: Entitlement): string | undefined {
 
 /**
  * Whether what is done in the igloo is recorded: by choice, or because a policy requires it, which `from` names.
- * It is the commands typed in it (spec §12.13), and in Windows its desktop, which a policy that wants commands gets too (spec §12.18).
+ * It is the commands typed in it (spec §12.13), and in Windows its desktop with them: there, asking for either is asking for both (spec §12.18).
  */
 export function recording(settings: Record<string, unknown>, ents: Map<string, Entitlement>, kind: WorkspaceKind): { on: boolean; from?: string } {
   const desktop = kind === 'vm_windows' ? ents.get('audit.session_recording') : undefined

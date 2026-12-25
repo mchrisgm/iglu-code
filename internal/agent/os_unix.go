@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -63,6 +64,14 @@ func lchown(r *os.Root, name string, uid, gid int) error { return r.Lchown(name,
 
 func lchownPath(name string, uid, gid int) error { return os.Lchown(name, uid, gid) }
 
+func chown(f *os.File, uid, gid int) error { return f.Chown(uid, gid) }
+
+// shortName is for Windows, whose files have a second name.
+func shortName(string) bool { return false }
+
+// onDisk is where a path that Iglu names is, under root.
+func onDisk(root, name string) string { return filepath.Join(root, name) }
+
 // deviceOf is a terminal's device number as /proc/<pid>/stat has it.
 func deviceOf(tty string) (uint64, bool) {
 	var st unix.Stat_t
@@ -71,6 +80,27 @@ func deviceOf(tty string) (uint64, bool) {
 	}
 	major, minor := uint64(unix.Major(st.Rdev)), uint64(unix.Minor(st.Rdev))
 	return minor&0xff | major<<8 | minor&^0xff<<12, true
+}
+
+// listenCommands makes the socket that the shell hook sends to. Each Read is one
+// message.
+func listenCommands(socket string, group int) (io.ReadCloser, error) {
+	if err := os.MkdirAll(filepath.Dir(socket), 0o755); err != nil { //nolint:gosec // /run/iglu holds other files dev reads
+		return nil, err
+	}
+	_ = os.Remove(socket) // left by the last run
+	ln, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: socket, Net: "unixgram"})
+	if err != nil {
+		return nil, err
+	}
+	if err = os.Chown(socket, -1, group); err == nil {
+		err = os.Chmod(socket, 0o620) //nolint:gosec // G302: the dev group must write to the socket; it cannot read it
+	}
+	if err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	return ln, nil
 }
 
 // diskSpace is the size of the file system root is on, and what is used of it.

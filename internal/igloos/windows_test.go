@@ -58,9 +58,8 @@ func TestAWindowsIglooGetsAPasswordNobodySees(t *testing.T) {
 	if i := slices.IndexFunc(rules, func(r proxmox.Rule) bool { return r.Dport == "3389" }); len(rules) != 6 || i < 0 || rules[i].Source != "10.77.0.2" || rules[i].Action != "ACCEPT" {
 		t.Errorf("firewall %+v", rules)
 	}
-	// It runs its desktop, and nothing that a Linux igloo has.
-	if len(d.apps) != 1 || !slices.Equal(d.apps[0].Apps, []string{"desktop"}) || len(d.sites)+len(d.hooks) != 0 {
-		t.Errorf("apps %+v, %d sites, %d editors, %d checks", d.apps, len(d.sites), len(d.editor), len(d.hooks))
+	if len(d.apps) != 1 || !slices.Equal(d.apps[0].Apps, []string{"desktop"}) || len(d.hooks) != 0 {
+		t.Errorf("apps %+v, %d editors, %d checks", d.apps, len(d.editor), len(d.hooks))
 	}
 }
 
@@ -72,6 +71,7 @@ func TestEveryStartGivesTheDesktopANewPassword(t *testing.T) {
 	_, err := f.Stop(ctx, id.String(), by)
 	f.done(t, id, err, "stopped")
 	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"features.sudo": true}' WHERE id = $1`, id)
+	f.exec(t, `INSERT INTO sites (igloo_id, owner_id, name, type, port, relay_port, exposure) VALUES ($1, $2, 'fx-dash', 'live_port', 8501, 40000, 'private')`, id, f.owner)
 	_, err = f.Start(ctx, id.String(), by)
 	f.done(t, id, err, "running")
 	if len(d.desktops) != 2 || d.desktops[0].Password == d.desktops[1].Password || !d.desktops[1].Sudo {
@@ -80,8 +80,8 @@ func TestEveryStartGivesTheDesktopANewPassword(t *testing.T) {
 	if in := f.signIn(t, id); in.Password != d.desktops[1].Password {
 		t.Error("Iglu kept the old password")
 	}
-	if len(d.sites) != 0 {
-		t.Error("a Windows igloo was sent sites")
+	if n := len(d.sites); n == 0 || len(d.sites[n-1].Sites) != 1 {
+		t.Errorf("its sites %+v", d.sites)
 	}
 }
 
@@ -161,8 +161,12 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	f.exec(t, `INSERT INTO sites (igloo_id, owner_id, name, type, port, relay_port, exposure) VALUES ($1, $2, 'fx-dash', 'live_port', 8501, 40000, 'private')`, id, f.owner)
 	pass()
-	if len(d.desktops) != 1 || len(d.sites)+len(d.hooks) != 0 {
+	if !slices.ContainsFunc(f.guest(t, id).Rules, func(r proxmox.Rule) bool { return r.Dport == "40000" && r.Source == "10.77.0.2" }) || len(d.sites[len(d.sites)-1].Sites) != 1 {
+		t.Errorf("its site: %+v, let in by %+v", d.sites, f.guest(t, id).Rules)
+	}
+	if len(d.desktops) != 1 || len(d.hooks) != 0 {
 		t.Fatalf("a desktop that lacks nothing was set again: %+v", d.desktops)
 	}
 	d.applied, d.desktop = nil, &agentapi.DesktopState{Missing: []string{agentapi.DesktopPassword, agentapi.DesktopConfig, "newer"}}
@@ -170,7 +174,7 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 	if len(d.desktops) != 2 || len(d.applied) != 1 || f.signIn(t, id).Password != d.desktops[1].Password {
 		t.Errorf("%d passwords and %d configurations given", len(d.desktops), len(d.applied))
 	}
-	if got := f.fixes(t, id); !slices.Equal(got, []string{"desktop"}) {
+	if got := f.fixes(t, id); !slices.Equal(got, []string{"firewall", "desktop"}) {
 		t.Errorf("fixes %v", got)
 	}
 }
@@ -180,7 +184,7 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 func TestAWindowsIgloosEditorIsToldAboutIt(t *testing.T) {
 	d := &dialled{}
 	f, id := builtWindows(t, d)
-	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"audit.command_audit": "commands"}' WHERE id = $1`, id)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"audit.session_recording": "on"}' WHERE id = $1`, id)
 	r := NewReconciler(f.Service, testNetwork, generous, notify.New(f.pool))
 	d.editorErr = &agentapi.Refused{Status: http.StatusNotFound}
 	if err := r.Pass(t.Context()); err != nil {
@@ -190,8 +194,9 @@ func TestAWindowsIgloosEditorIsToldAboutIt(t *testing.T) {
 	if err := r.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.editor) != 1 || d.editor[0].IglooID != id.String() || d.editor[0].CommandsRecorded { // its screen is
-		t.Errorf("the editor was told %+v", d.editor)
+	// Recording the desktop records the commands typed there too.
+	if len(d.editor) != 1 || d.editor[0].IglooID != id.String() || !d.editor[0].CommandsRecorded || !d.applied[len(d.applied)-1].CommandAudit {
+		t.Errorf("the editor was told %+v, and the agent %+v", d.editor, d.applied)
 	}
 }
 
@@ -256,7 +261,7 @@ func TestWindowsMayTakeLongerToEnrol(t *testing.T) {
 	}
 }
 
-func TestAWindowsTemplateShipsItsDesktopOnly(t *testing.T) {
+func TestAWindowsTemplateShipsItsDesktop(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
 	tpl := Template{ID: "windows-11", Version: "1", Name: "Windows 11", Flavour: "windows", VMID: 9100, BuildID: "b1", Kind: KindWindowsVM}
