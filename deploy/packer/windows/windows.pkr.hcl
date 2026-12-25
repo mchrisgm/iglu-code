@@ -222,10 +222,11 @@ source "proxmox-iso" "windows" {
   }
 
   # The installer image waits for a key before it starts, and its disk, which
-  # comes first, has nothing to start until Windows is on it.
+  # comes first, has nothing to start until Windows is on it. A space bar that comes
+  # too early opens the boot menu, which waits for ever. Enter picks the installer there.
   boot         = "order=scsi0;sata0"
   boot_wait    = "2s"
-  boot_command = [for i in range(15) : "<spacebar><wait2>"]
+  boot_command = [for i in range(15) : "<enter><wait2>"]
 
   # bootstrap.ps1 opens this way in, and seal.ps1 closes it. The certificate is
   # the VM's own, so the build needs a network that is trusted.

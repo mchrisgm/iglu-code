@@ -539,16 +539,25 @@ func (p *Provisioner) removeCopy(ctx context.Context, vmid int) error {
 		if g.Pool != p.pool && !strings.Contains(g.Tags, templateTag) {
 			return fmt.Errorf("guest %d on %s is not in the pool %s, so Iglu left it alone", vmid, g.Node, p.pool)
 		}
-		if g.Status == "running" {
-			if err := svc.task(ctx, func() (string, error) { return svc.pve.Stop(ctx, g.Node, vmid) }); err != nil {
-				return fmt.Errorf("guest %d on %s could not be stopped: %w", vmid, g.Node, err)
-			}
-		}
-		if err := svc.task(ctx, func() (string, error) { return svc.pve.Delete(ctx, g.Node, vmid) }); err != nil {
+		if err := svc.stopAndDelete(ctx, g.Node, vmid); err != nil {
 			return fmt.Errorf("guest %d on %s could not be deleted: %w", vmid, g.Node, err)
 		}
 	}
 	return nil
+}
+
+// stopAndDelete deletes a guest nobody works in, stopped at once if it runs.
+func (s *Service) stopAndDelete(ctx context.Context, node string, vmid int) error {
+	running, err := s.pve.Running(ctx, node, vmid)
+	if err != nil {
+		return err
+	}
+	if running {
+		if err := s.task(ctx, func() (string, error) { return s.pve.Stop(ctx, node, vmid) }); err != nil {
+			return err
+		}
+	}
+	return s.task(ctx, func() (string, error) { return s.pve.Delete(ctx, node, vmid) })
 }
 
 // publishContext binds a sealed control token to one copy.

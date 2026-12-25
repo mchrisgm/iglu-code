@@ -6,9 +6,9 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-home.md](docs/spec-home.md), and 50 to 55 in
 [docs/spec-assistants.md](docs/spec-assistants.md), which extend it.
 
-**Current tier:** P4 (Iglu at home). P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
-**Next task:** the first row of "P4 order of work" that is not done. `make test-proxmox` runs every night;
-what waits for other real systems is under "Known gaps" and "Blockers".
+**Current tier:** none. P0, P1, P2, the full audit, P3 (Iglu with Entra optional) and P4 (Iglu at home, AI assistants) are closed.
+**Next task:** the first row of "Windows igloos (#414)" that is not done. `make test-proxmox` and `make test-proxmox-home`
+run every night; what waits for other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
@@ -291,6 +291,8 @@ None.
 - [#443](https://github.com/mchrisgm/iglu-code/pull/443) Iglu works on a real Proxmox VE 9, and CI takes an igloo through its life on one every night; part of [#415](https://github.com/mchrisgm/iglu-code/issues/415) and [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12, §15.3, D-975).
 - [#444](https://github.com/mchrisgm/iglu-code/pull/444) Guests of live collaboration get their VS Code on Proxmox, and the nightly check lets two people edit one file; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12.18, §12.19, D-976).
 - [#445](https://github.com/mchrisgm/iglu-code/pull/445) A group made while all are read no longer ends the server (§5.1).
+- [#466](https://github.com/mchrisgm/iglu-code/pull/466) The test against authentik starts its first sync itself, and the guide says how (§36, §41.2).
+- [#470](https://github.com/mchrisgm/iglu-code/pull/470) Iglu asks Proxmox itself whether a guest runs before it deletes it, and a restore drill in mock mode goes on when its igloo is deleted (§12.6, §15.1, §15.3, §30).
 
 ## P0 order of work
 
@@ -1123,9 +1125,9 @@ decisions D-977 to D-989 are for this tier.
 | 1 | Home mode, the first start, features | §44, §45, §46 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-977 to D-983, migration 00928 |
 | 2 | Ports for workspaces and sites, HTTPS | §47, §48 | done, [#461](https://github.com/mchrisgm/iglu-code/pull/461); D-984, D-985, migrations 00929 and 00930 |
 | 3 | Backup and restore | §49 | done, [#465](https://github.com/mchrisgm/iglu-code/pull/465); D-986, migration 00931 |
-| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | |
+| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | done, [#467](https://github.com/mchrisgm/iglu-code/pull/467); D-987 |
 
-What holds the acceptance criteria of §57.5 so far (12 comes with row 4):
+What holds the acceptance criteria of §57.5:
 
 | # | Held by |
 |---|---|
@@ -1140,6 +1142,42 @@ What holds the acceptance criteria of §57.5 so far (12 comes with row 4):
 | 9 | `TestABackupPutsEverythingBack`, `TestAHomeComesBackFromItsBackup`, `home.spec.ts` |
 | 10 | `TestAnOlderBackupIsBroughtUpToDate`, `TestAFileThatIsNoBackupIsRefused`, `TestADamagedBackupChangesNothing` |
 | 11 | `TestAConfiguredServerNeverServesTheFirstStart` |
+| 12 | `make test-proxmox-home` |
+
+## P4 tier summary
+
+P4 (Iglu at home) closed on 2026-12-25, one day after P3, in five pull requests (#452, #459, #461, #465 and #467)
+with migrations 00928 to 00931 and 00940 and decisions D-977 to D-987 and D-990 to D-995. Everything §57.5 lists is built and works
+end to end in mock mode (`make demo-first-start`, `make demo-home`), and the way from an empty server to an igloo
+is tried on a real Proxmox VE:
+
+- **Home mode**: one person, no accounts and no sign-in. Each device enters a passcode once (§44, §45).
+- **The first start** in the browser: **Set up new** or **Restore from a backup**, for a home or a company, with
+  no key, domain or configuration file to prepare (§45).
+- **Features**: everything one person can use is on, and has a switch (§46).
+- **An address for each app and site** without a domain, and HTTPS with a certificate of Iglu's own (§47, §48).
+- **Backups** as one encrypted file, daily or as a download, and the restore on an empty server (§49).
+- **One command** on a Proxmox server that installs, updates and uninstalls all of it (§56).
+- **AI assistants** that work with the rights of their person, and at home with the owner's (§50 to §55).
+
+How it closed (row 4):
+
+- **A real server.** `make test-proxmox-home` installs Proxmox VE, runs the script, goes through the assistant in a browser and
+  opens an igloo in VS Code. It checks what that igloo reaches, runs the script again, and uninstalls. It runs every night. On GitHub's runner
+  the link is there after 4 minutes and the template after 6.
+- **Audit.** Each row was reviewed before its pull request. One reader read the installer and reported eleven findings; all held
+  and are fixed. The largest: rules that somebody wrote while Proxmox's firewall was off begin to work with
+  the installer, and could have shut the owner out unannounced.
+- **Quality bar.** golangci-lint is clean, 90 Go packages pass with `-race`, 779 Vitest and 553 Playwright tests pass (10 skipped by design),
+  5 more on a server without Microsoft and 23 on one at home, and `govulncheck` and `npm audit` find nothing.
+- **Ship checklist.** Passed for code quality, dependency audits, migrations (all have a Down), secrets,
+  environment variables, accessibility scans of every new page and documentation. The first script is 189 kB (gzip), 2 kB more than
+  at the P3 close. The way back from an update is in the [guide](docs/admin/home.md#update).
+- **Not tried for real.** The certificate on a real iPhone, Android phone, Mac and Windows computer; a restore from one real Proxmox
+  server to another; the installer on a server with other guests on it, or with LVM-thin or Ceph in place of ZFS.
+
+The ship checklist is kept with the project's files (`audits/p4-ship-checklist.md`). Next free numbers: migration 00932 and
+decision D-988 for this tier, and 00941 and D-996 for assistants.
 
 ## AI assistants that work like their person (P4)
 

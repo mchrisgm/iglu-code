@@ -579,12 +579,7 @@ func (p *Provisioner) removeDrill(ctx context.Context, id pgtype.UUID) error {
 		if g.Pool != pool && !strings.Contains(g.Tags, drillTag) {
 			return fmt.Errorf("container %d on %s is not in the pool %s, so the drill left it alone", vmid, g.Node, pool)
 		}
-		if g.Status == "running" {
-			if err := svc.task(ctx, func() (string, error) { return svc.pve.Stop(ctx, g.Node, vmid) }); err != nil {
-				return fmt.Errorf("the drill's container %d on %s could not be stopped: %w", vmid, g.Node, err)
-			}
-		}
-		if err := svc.task(ctx, func() (string, error) { return svc.pve.Delete(ctx, g.Node, vmid) }); err != nil {
+		if err := svc.stopAndDelete(ctx, g.Node, vmid); err != nil {
 			return fmt.Errorf("the drill's container %d on %s could not be deleted: %w", vmid, g.Node, err)
 		}
 	}

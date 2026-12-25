@@ -116,7 +116,11 @@ func (s *Service) removeContainer(ctx context.Context, ig Igloo, stop func(conte
 			if err := s.pve.Configure(ctx, ig.Node, vmid, url.Values{nameKey(IsVM(ig.WorkspaceKind)): {"iglu-deleting-" + ig.ShortID.String}}); err != nil {
 				return fmt.Errorf("the igloo could not be renamed before deleting: %w", err)
 			}
-			if g.Status == "running" {
+			running, err := s.pve.Running(ctx, ig.Node, vmid)
+			if err != nil {
+				return fmt.Errorf("it is not known whether the igloo runs, so it was not deleted: %w", err)
+			}
+			if running {
 				if err := stop(ctx, ig); err != nil {
 					return err
 				}
