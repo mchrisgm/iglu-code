@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -331,7 +332,8 @@ func (im *importer) runtimes(objects []configio.Object) error {
 			if slices.ContainsFunc(have, func(r runtimes.Runtime) bool { return r.Lang == f.Lang && r.Version == v.Version }) {
 				continue
 			}
-			body := AddRuntimeMetadataJSONRequestBody{Lang: f.Lang, Version: v.Version, Sha256: v.Sha256}
+			// An admin imports the builds afterwards, so one checksum is enough to know the version by.
+			body := AddRuntimeMetadataJSONRequestBody{Lang: f.Lang, Version: v.Version, Sha256: cmp.Or(v.Sha256, v.WindowsSha256)}
 			if v.Notes != "" {
 				body.Notes = &v.Notes
 			}

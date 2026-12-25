@@ -168,16 +168,16 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /logs/stream", s.logStream)
 	mux.HandleFunc("POST /apps/apply", w.applyApps)
-	mux.HandleFunc("POST /runtimes/apply", func(rw http.ResponseWriter, r *http.Request) {
-		s.applyRuntimes(rw, r)
-		w.applying.Lock()
-		defer w.applying.Unlock()
-		if err := w.setVars(); err != nil { // the default .NET is one
-			slog.Error("the sessions did not get their variables", "event", "agent.session_failed", "error", err.Error())
-		}
-	})
-	mux.HandleFunc("GET /pins", s.pins)
-	mux.HandleFunc("POST /run-setup", s.runSetup)
+	if w.Languages != "" { // without the route Iglu knows that the template is too old
+		mux.HandleFunc("POST /runtimes/apply", func(rw http.ResponseWriter, r *http.Request) {
+			s.applyRuntimes(rw, r)
+			w.applying.Lock()
+			defer w.applying.Unlock()
+			if err := w.setVars(); err != nil { // the default .NET is one
+				slog.Error("the sessions did not get their variables", "event", "agent.session_failed", "error", err.Error())
+			}
+		})
+	}
 	mux.HandleFunc("POST /patch", w.update(s))
 }
 

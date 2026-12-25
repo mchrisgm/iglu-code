@@ -46,16 +46,17 @@ func TestTheMockImportsRuntimesWithNothingExternal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Check for updates offers one version of each language, and each imports.
-	found, problems, err := svc.CheckForUpdates(ctx, src, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC))
-	if err != nil || len(problems) != 0 || len(found) != 8 {
+	// Check for updates offers versions of each language for Linux and for
+	// Windows, and each imports.
+	found, problems, err := svc.CheckForUpdates(ctx, src, true, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC))
+	if err != nil || len(problems) != 0 || len(found) != 16 {
 		t.Fatalf("found %+v, problems %+v, %v", found, problems, err)
 	}
 	for _, a := range found {
 		if a.SHA256 == "" && a.SHA512 == "" { // R: the admin brings the checksum
 			a.SHA256 = mockSum(a.URL)
 		}
-		if _, err := svc.Import(ctx, runtimes.Import{Lang: a.Lang, Version: a.Version, URL: a.URL, SHA256: a.SHA256, SHA512: a.SHA512, SignatureURL: a.SignatureURL}, src); err != nil {
+		if _, err := svc.Import(ctx, runtimes.Import{Lang: a.Lang, Version: a.Version, Windows: a.Windows, URL: a.URL, SHA256: a.SHA256, SHA512: a.SHA512, SignatureURL: a.SignatureURL}, src); err != nil {
 			t.Errorf("%s %s: %v", a.Lang, a.Version, err)
 		}
 	}

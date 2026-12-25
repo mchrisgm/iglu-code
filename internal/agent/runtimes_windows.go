@@ -26,19 +26,41 @@ const (
 	// windowsJupyter is where Jupyter looks for everybody's kernels.
 	// Source: https://docs.jupyter.org/en/latest/use/jupyter-directories.html
 	windowsJupyter = `C:\ProgramData\jupyter`
+
+	miseProgram = agentapi.WindowsPrograms + `\mise\mise.exe`
 )
 
-// LanguageFolders are what WindowsRuntimes writes to, for everybody to read.
-var LanguageFolders = []string{windowsMise, windowsRoot, windowsJupyter}
+// PrepareLanguages makes the folders that WindowsRuntimes writes to, for everybody to
+// read. One that has its permissions is left alone: giving them again changes every
+// file of every version, at every start.
+func PrepareLanguages() error {
+	if _, err := os.Stat(miseProgram); err != nil {
+		return nil // a template from before the catalogue
+	}
+	var errs error
+	for _, dir := range []string{windowsMise, windowsRoot, windowsJupyter} {
+		if sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION); err == nil {
+			if control, _, err := sd.Control(); err == nil && control&windows.SE_DACL_PROTECTED != 0 {
+				continue
+			}
+		}
+		errs = errors.Join(errs, Readable(dir))
+	}
+	return errs
+}
 
-// WindowsRuntimes is DefaultRuntimes for a Windows igloo.
+// WindowsRuntimes is DefaultRuntimes for a Windows igloo, and has no Root in one whose
+// template has no mise.
 func WindowsRuntimes(iglu, state string, hc *http.Client, w *Windows) Runtimes {
 	const public = agentapi.WindowsPublic
 	system, err := windows.GetSystemDirectory()
 	if err != nil {
 		system = `C:\Windows\System32`
 	}
-	programs := map[string]string{"tar": filepath.Join(system, "tar.exe"), "sh": `C:\` + windowsBash, "mise": agentapi.WindowsPrograms + `\mise\mise.exe`}
+	programs := map[string]string{"tar": filepath.Join(system, "tar.exe"), "sh": `C:\` + windowsBash, "mise": miseProgram}
+	if _, err := os.Stat(miseProgram); err != nil {
+		return Runtimes{}
+	}
 	return Runtimes{
 		Root: windowsRoot, MiseConfig: public + `\mise\config.toml`, Kernels: windowsJupyter + `\kernels`,
 		Pins: public + `\pins`, WorkDir: agentapi.WindowsHome + `\work`, RProfile: public + `\Rprofile.site`,

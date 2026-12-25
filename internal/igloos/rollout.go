@@ -287,7 +287,7 @@ func (s *Service) dropPatches(ctx context.Context, ig Igloo, old []store.Replace
 	if err != nil {
 		return err
 	}
-	if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+	if _, err := installLanguages(ctx, agent, req); err != nil {
 		return err
 	}
 	for _, o := range gone {

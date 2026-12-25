@@ -22,16 +22,42 @@ export function byLang(versions: RuntimeVersion[]): RuntimeGroup[] {
 export const statusLabel: Record<RuntimeStatus, string> = { current: 'Current', supported: 'Supported', deprecated: 'Deprecated', blocked: 'Blocked' }
 export const statusTone = { current: 'info', supported: 'neutral', deprecated: 'neutral', blocked: 'danger' } as const satisfies Record<RuntimeStatus, string>
 
+type Published = Pick<RuntimeVersion, 'published' | 'artifact_ref' | 'windows'>
+
+/** Whether igloos of some kind are offered the version (while it is current or supported). */
+export const isPublished = (v: Published) => v.published || !!v.windows?.published
+
+/** The igloos a published version has an added build for that is not published yet. */
+export function waitingFor(v: Published): 'Linux' | 'Windows' | undefined {
+  if (v.published) return v.windows && !v.windows.published ? 'Windows' : undefined
+  return v.windows?.published && v.artifact_ref ? 'Linux' : undefined
+}
+
 /**
  * The status changes an admin can make. An unpublished version can only be
  * published (current or supported) or blocked; a published one can move to
- * any other status.
+ * any other status, or take its own again to publish a build added since.
  */
-export function changesFrom(v: Pick<RuntimeVersion, 'status' | 'published'>): RuntimeStatus[] {
+export function changesFrom(v: Published & Pick<RuntimeVersion, 'status'>): RuntimeStatus[] {
   const all = ['current', 'supported', 'deprecated', 'blocked'] as const
-  if (!v.published) return all.filter((s) => s !== 'deprecated')
-  return all.filter((s) => s !== v.status)
+  if (!isPublished(v)) return all.filter((s) => s !== 'deprecated')
+  return all.filter((s) => s !== v.status || (waitingFor(v) && (s === 'current' || s === 'supported')))
 }
+
+/** A change's button. */
+export function changeLabel(v: Published & Pick<RuntimeVersion, 'status'>, to: RuntimeStatus): string {
+  const published = isPublished(v)
+  if (published && to === v.status) return `Publish for ${waitingFor(v)}`
+  return { current: published ? 'Make current' : 'Publish as current', supported: published ? 'Make supported' : 'Publish as supported', deprecated: 'Deprecate', blocked: 'Block' }[to]
+}
+
+type Build = Pick<RuntimeVersion, 'signature_ok' | 'scanned_at' | 'vulnerabilities'> & { system?: 'Linux' | 'Windows' }
+
+/** The version's builds, named by the igloos they are for once there is one for Windows. */
+export const buildsOf = (v: RuntimeVersion): Build[] => (v.windows ? [...(v.artifact_ref ? [{ ...v, system: 'Linux' as const }] : []), { ...v.windows, system: 'Windows' }] : [v])
+
+/** An offered build's name: "Python 3.13.1", or "Python 3.13.1 for Windows". */
+export const offerName = (a: Pick<AvailableRuntime, 'lang' | 'version' | 'platform'>) => `${langName(a.lang)} ${a.version}${a.platform === 'windows' ? ' for Windows' : ''}`
 
 const dayMs = 24 * 60 * 60 * 1000
 
@@ -67,7 +93,7 @@ export function readChecksum(text: string): { sha256: string } | { sha512: strin
 /** Published versions whose end of life is 90 days away or less (or past), soonest first. */
 export function endingSoon(versions: RuntimeVersion[], now: Date): (RuntimeVersion & { days: number })[] {
   return versions
-    .filter((v) => v.published && v.status !== 'blocked')
+    .filter((v) => isPublished(v) && v.status !== 'blocked')
     .flatMap((v) => {
       const days = daysToEOL(v.eol_date, now)
       return eolSoon(days) && days !== undefined ? [{ ...v, days }] : []
@@ -126,7 +152,7 @@ export function rolloutState(r: Pick<RuntimeRollout, 'paused_reason' | 'complete
 /** What a version can be imported for: the catalogue's languages and tools (as the server's). */
 export const catalogueLangs = ['python', 'node', 'java', 'go', 'r', 'dotnet', 'rust', 'ruff', 'prettier', 'pre-commit', 'uv', 'quarto', 'psql', 'sqlcmd', 'mariadb']
 
-export type ImportFields = { lang: string; version: string; url: string; checksum: string; signature_url: string; eol_date: string; notes: string }
+export type ImportFields = { lang: string; platform: string; version: string; url: string; checksum: string; signature_url: string; eol_date: string; notes: string }
 
 /** The import-from-address form as the API takes it, or what to fix in it. */
 export function importRequest(f: ImportFields): { body?: Record<string, string>; errors?: Partial<Record<keyof ImportFields, string>> } {
@@ -143,7 +169,7 @@ export function importRequest(f: ImportFields): { body?: Record<string, string>;
   if (signature && !signature.startsWith('https://')) errors.signature_url = 'Enter an https:// address, or leave it empty.'
   if (!sum || Object.keys(errors).length > 0) return { errors }
   return {
-    body: { lang: f.lang, version, url, ...sum, ...(signature && { signature_url: signature }), ...(f.eol_date && { eol_date: f.eol_date }), ...(notes && { notes }) },
+    body: { lang: f.lang, platform: f.platform, version, url, ...sum, ...(signature && { signature_url: signature }), ...(f.eol_date && { eol_date: f.eol_date }), ...(notes && { notes }) },
   }
 }
 

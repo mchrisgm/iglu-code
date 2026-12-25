@@ -516,4 +516,7 @@ mkdir -p "$p/bin" && : >"$p/bin/cargo.exe"
 	if exists(filepath.Join(rt.Root, "node", ".unpack-1")) || !exists(filepath.Join(rt.Root, "python", "3.12.8", marker)) {
 		t.Error("the sweep left what an install did, or took a version")
 	}
+	// The routes of a Windows igloo stand beside the common ones, and are fewer with an old template.
+	(&Server{Windows: &Windows{Languages: rt.Root}}).Handler()
+	(&Server{Windows: &Windows{}}).Handler()
 }
