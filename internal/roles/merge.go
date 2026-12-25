@@ -98,6 +98,7 @@ var mergedColumns = map[string]string{
 	"users.merged_into":                       "moved, so earlier merges point at the user kept",
 	"user_data_keys.user_id":                  "kept: it reads the merged user's audit records",
 	"break_glass.user_id":                     "refused",
+	"installation.owner_id":                   "kept: a home has one person, so nobody to merge with",
 	"settings.updated_by":                     "kept: who did it stays in the history",
 	"setting_ceilings.updated_by":             "kept",
 	"user_overrides.updated_by":               "kept",

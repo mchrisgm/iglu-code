@@ -401,10 +401,10 @@ paths:
         "429":
           $ref: "#/components/responses/Error"
   /api/first-start:
-    parameters:
-      - $ref: "#/components/parameters/SetupCode"
     get:
       operationId: getFirstStart
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
       summary: What the first start already knows (home spec §45).
       description: |
         Iglu answers here, and nowhere else but for its health and its pages,
@@ -425,10 +425,10 @@ paths:
         "429":
           $ref: "#/components/responses/Error"
   /api/first-start/proxmox:
-    parameters:
-      - $ref: "#/components/parameters/SetupCode"
     post:
       operationId: tryFirstStartProxmox
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
       summary: Try a Proxmox server, and list its storages.
       description: Changes nothing. The token is sent only to a server whose certificate is trusted.
       tags: [home]
@@ -455,10 +455,10 @@ paths:
         "429":
           $ref: "#/components/responses/Error"
   /api/first-start/finish:
-    parameters:
-      - $ref: "#/components/parameters/SetupCode"
     post:
       operationId: finishFirstStart
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
       summary: Set Iglu up.
       description: |
         Tries everything before it saves anything, then saves it all or nothing.

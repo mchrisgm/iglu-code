@@ -339,10 +339,7 @@ export interface paths {
     "/api/first-start": {
         parameters: {
             query?: never;
-            header?: {
-                /** @description The code of the first start, when the server has one. */
-                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -365,10 +362,7 @@ export interface paths {
     "/api/first-start/proxmox": {
         parameters: {
             query?: never;
-            header?: {
-                /** @description The code of the first start, when the server has one. */
-                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -388,10 +382,7 @@ export interface paths {
     "/api/first-start/finish": {
         parameters: {
             query?: never;
-            header?: {
-                /** @description The code of the first start, when the server has one. */
-                "Iglu-Setup-Code"?: components["parameters"]["SetupCode"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
