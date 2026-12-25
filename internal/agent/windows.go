@@ -320,8 +320,11 @@ func (w *Windows) terminal() error {
 	if !w.hasTerminal() {
 		return w.Machine.StopUnit("terminal")
 	}
-	return w.Machine.StartUnit("terminal", Unit{Again: true, Dir: filepath.Join(w.Home, "work"), Args: []string{
-		agentapi.WindowsPrograms + `\ttyd.exe`, "--port", strconv.Itoa(agentapi.AppPorts["terminal"]), "--writable", agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}})
+	work := filepath.Join(w.Home, "work")
+	return w.Machine.StartUnit("terminal", Unit{Again: true, Dir: work, Args: []string{
+		agentapi.WindowsPrograms + `\ttyd.exe`, "--port", strconv.Itoa(agentapi.AppPorts["terminal"]), "--writable",
+		"--cwd", work, // it crashes without
+		agentapi.WindowsPrograms + `\iglu-agent.exe`, "shell"}})
 }
 
 func (w *Windows) apps(ctx context.Context) []agentapi.AppState {

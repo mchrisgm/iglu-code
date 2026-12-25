@@ -153,7 +153,7 @@ func (r *Reconciler) desktop(ctx context.Context, t store.ReconcileTargetsRow, a
 		case agentapi.DesktopPassword:
 			err = r.svc.setDesktop(ctx, t.ID, agent)
 		case agentapi.DesktopConfig:
-			err = r.svc.applyConfig(ctx, t.ID, t.OwnerID, agent, settings)
+			err = r.svc.applyConfig(ctx, t.ID, t.OwnerID, t.WorkspaceKind, agent, settings)
 		case agentapi.DesktopSecrets:
 			if r.svc.Secrets == nil {
 				continue

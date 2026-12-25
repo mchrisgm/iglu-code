@@ -31,7 +31,6 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   // What Windows does not have is gone, and its desktop is recorded, as Emil's policy requires.
   await expect(dialog.locator('[data-tour="new-igloo-templates"]').getByRole('radio', { name: /^Windows 11/ })).toBeChecked()
   await expect(dialog.getByRole('group', { name: 'Languages' })).toHaveCount(0)
-  await expect(dialog.getByRole('checkbox', { name: 'Terminal' })).toHaveCount(0)
   await expect(dialog.locator('[data-tour="new-igloo-recorded"]')).toContainText('What this igloo’s desktop shows is recorded')
   await dialog.getByRole('heading', { name: 'Basics' }).evaluate((e) => e.scrollIntoView({ block: 'start' }))
   await checked(page, 'windows-new-igloo', project)

@@ -56,7 +56,7 @@ export function CommandAudit() {
       <h1>Command audit</h1>
       <p className="page__hint">
         What people typed in their igloos’ terminals while command audit was on. A person can start a shell that is not recorded, so a command missing
-        here may still have been run. Windows igloos have recordings of what their desktop showed instead, without the keys pressed.
+        here may still have been run. Of Windows igloos there are recordings of what their desktop showed too, without the keys pressed.
       </p>
       {me.permissions.includes(needs) ? (
         <>

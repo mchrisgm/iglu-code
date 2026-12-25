@@ -111,7 +111,7 @@ func terminal(t *testing.T, i *iglu, c *agentapi.Client) {
 			return nil
 		})
 		for n, e := range got {
-			if time.Since(e.At) > 2*time.Minute || !strings.HasPrefix(e.TTY, "PowerShell ") {
+			if time.Since(e.At) > 2*time.Minute || !strings.HasPrefix(e.TTY, "terminal ") {
 				t.Errorf("a command has %+v", e)
 			}
 			got[n] = agentapi.CommandEvent{Command: e.Command, ExitCode: e.ExitCode, Dir: e.Dir}

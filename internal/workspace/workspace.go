@@ -253,15 +253,16 @@ func parseSite(label string) (short, app string, ok bool) {
 }
 
 // AppsOf are the apps the igloo's agent was last asked to run, its default
-// first: igloos.apps_json, or code-server before the first push.
+// first: igloos.apps_json, or code-server before the first push, and Windows'
+// desktop.
 func AppsOf(ig store.Igloo) []string {
-	if ig.WorkspaceKind == entitlements.KindWindowsVM {
-		return []string{desktopApp}
-	}
 	var rec struct {
 		Apps []string `json:"apps"`
 	}
 	if json.Unmarshal(ig.AppsJson, &rec) != nil || len(rec.Apps) == 0 {
+		if ig.WorkspaceKind == entitlements.KindWindowsVM {
+			return []string{desktopApp}
+		}
 		return []string{"vscode"}
 	}
 	return rec.Apps
@@ -284,7 +285,7 @@ func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
 var shortID = regexp.MustCompile(`^[a-z2-7]{12}$`)
 
 // visitorOf says who session's person is in ig and what they may open there,
-// if anything: the owner and support staff all its apps, a guest those of
+// if anything: the owner and support staff its apps (opens), a guest those of
 // their invitation.
 func (s *Service) visitorOf(ctx context.Context, session identity.Session, ig store.Igloo) (visit, bool, error) {
 	v := visit{Visitor: Visitor{ID: session.UserID, Name: session.DisplayName, Role: Owner, Runs: true}, iglooID: ig.ID, checked: s.Now()}
@@ -315,12 +316,18 @@ func (s *Service) Visits(ctx context.Context, session identity.Session, ig store
 	return v.Visitor, ok && slices.Contains(v.opens(ig), app), err
 }
 
-// opens lists what v may open in ig now, the default first.
+// opens lists what v may open in ig now, the default first. A terminal in Windows
+// is the owner's alone: there is none of their own for others, and its record
+// (spec §12.13) would not say who typed.
 func (v visit) opens(ig store.Igloo) []string {
 	if v.guest() {
 		return v.as.Apps
 	}
-	return AppsOf(ig)
+	apps := AppsOf(ig)
+	if v.Role != Owner && ig.WorkspaceKind == entitlements.KindWindowsVM {
+		return apps[:1]
+	}
+	return apps
 }
 
 // Open mints a one-time ticket for a running igloo that the session's person

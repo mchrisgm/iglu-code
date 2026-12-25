@@ -4,7 +4,8 @@
 $given = [Environment]::GetCommandLineArgs()
 $script = $given -match '^[-/](c|f|e$|ec|en|noni)' -and -not ($given -match '^[-/]noe')
 if ($global:__iglu -or $script -or $Host.Name -ne 'ConsoleHost' -or [Console]::IsOutputRedirected) { return } # not a terminal
-$global:__iglu = @{ Read = $function:PSConsoleHostReadLine }
+$where = if ([Diagnostics.Process]::GetCurrentProcess().SessionId) { 'desktop' } else { 'terminal' } # people may share a desktop
+$global:__iglu = @{ Read = $function:PSConsoleHostReadLine; TTY = "$where $PID" }
 function global:__iglu_send([bool]$ok) {
     Set-StrictMode -Off
     $it = $global:__iglu
@@ -15,7 +16,7 @@ function global:__iglu_send([bool]$ok) {
     try {
         $to = New-Object System.IO.Pipes.NamedPipeClientStream '.', 'iglu-commands', 'Out'
         $to.Connect(500)
-        $bytes = [Text.Encoding]::UTF8.GetBytes(" iglu-command: $($it.At)`t$code`tPowerShell $PID`t$dir`t$line")
+        $bytes = [Text.Encoding]::UTF8.GetBytes(" iglu-command: $($it.At)`t$code`t$($it.TTY)`t$dir`t$line")
         $to.Write($bytes, 0, $bytes.Length)
         $to.Dispose()
     } catch { } # the agent restarts
