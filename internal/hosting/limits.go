@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
-	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -71,7 +70,6 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 		}
 	}
 	read("hosting.enabled", &l.Enabled)
-	l.Enabled = l.Enabled && ig.WorkspaceKind != entitlements.KindWindowsVM
 	read("hosting.site_types", &l.Types)
 	read("hosting.managed_processes", &l.ManagedProcesses)
 	read("hosting.max_exposure", &l.MaxExposure)
@@ -98,9 +96,7 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 		Wake     *bool   `json:"hosting.wake_on_request"`
 	}
 	_ = json.Unmarshal(ig.SettingsJson, &mine) // an igloo without them keeps the defaults below
-	if ig.WorkspaceKind == entitlements.KindWindowsVM {
-		l.ForwardWhy = "Tunnels to your own computer are for Linux igloos only."
-	} else if !forward {
+	if !forward {
 		l.ForwardWhy = "Your policies do not allow tunnels to your own computer."
 	} else if mine.Download != "on" {
 		l.ForwardWhy = "Downloads from this igloo are off or need approval, and a tunnel would get round that."

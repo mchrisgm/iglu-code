@@ -43,7 +43,7 @@ describe('the cron helper', () => {
 describe('the job form', () => {
   it('fills from a job and gives the same job back', () => {
     expect(draftOf(formOf(limits, job))).toEqual({
-      name: job.name, type: 'scheduled', argv: job.argv, notebook: undefined, params: undefined, workdir: '/home/dev/work/risk', env: { MODE: 'full=1' }, cron: '0 7 * * 1-5', tz: 'Europe/London',
+      name: job.name, type: 'scheduled', argv: job.argv, notebook: undefined, params: undefined, workdir: 'risk', env: { MODE: 'full=1' }, cron: '0 7 * * 1-5', tz: 'Europe/London',
       starts_on: '2026-12-01', ends_on: undefined, timeout_minutes: 90, concurrency: 'queue', after_run: 'save_and_stop', notify_on: ['failure'], output_files: ['out/*.csv'], enabled: true,
     })
   })
@@ -55,10 +55,10 @@ describe('the job form', () => {
     expect(formOf({ ...limits, max_hours: 0.5 }).timeout).toBe('30')
   })
   it('sends a notebook with typed parameters, and a schedule only if it has one', () => {
-    const f = { ...formOf(limits), kind: 'notebook' as const, name: 'N', notebook: '/home/dev/work/notebooks/analysis.ipynb', params: [
+    const f = { ...formOf(limits), kind: 'notebook' as const, name: 'N', notebook: 'notebooks/analysis.ipynb', params: [
       { name: 'desk', kind: 'text' as const, value: '007' }, { name: 'days', kind: 'number' as const, value: '7.5' }, { name: 'full', kind: 'boolean' as const, value: 'true' }, { name: '', kind: 'text' as const, value: '' },
     ] }
-    expect(draftOf(f)).toMatchObject({ type: 'notebook', argv: undefined, notebook: '/home/dev/work/notebooks/analysis.ipynb', params: { desk: '007', days: 7.5, full: true }, cron: '' })
+    expect(draftOf(f)).toMatchObject({ type: 'notebook', argv: undefined, notebook: 'notebooks/analysis.ipynb', params: { desk: '007', days: 7.5, full: true }, cron: '' })
     expect(draftOf({ ...f, scheduled: true })).toMatchObject({ type: 'notebook', cron: '0 7 * * 1-5' })
     const back = formOf(limits, { ...job, type: 'notebook', argv: [], notebook: f.notebook, params: { desk: '007', days: 7.5, full: false } })
     expect(back.params).toEqual([{ name: 'desk', kind: 'text', value: '007' }, { name: 'days', kind: 'number', value: '7.5' }, { name: 'full', kind: 'boolean', value: 'false' }])

@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 import type { Picks } from './NewIglooData'
 import { line, suggestName, type Form as SiteForm } from './hostingView'
-import { work, type Form as JobForm } from './jobsView'
+import type { Form as JobForm } from './jobsView'
 
 export type RepoConfig = components['schemas']['RepoConfig']
 export type IglooSetup = components['schemas']['IglooSetup']
@@ -119,16 +119,13 @@ export function setupText(s: Pick<IglooSetup, 'state' | 'steps' | 'repo'>, runni
   }
 }
 
-/** The work folder's path of the repository a setup came from. */
-const folder = (s: Pick<IglooSetup, 'dir'>) => `${work}/${s.dir}`
-
 /** The host dialog filled in from a site the repository suggests: private, and started by Iglu only where that is allowed. */
 export const siteStart = (site: components['schemas']['RepoSite'], setup: Pick<IglooSetup, 'dir'>, managed: boolean): Partial<SiteForm> => ({
   type: 'live_port',
   port: String(site.port),
   name: suggestName({ process: site.label, port: site.port }),
   exposure: 'private',
-  ...(managed && site.start?.length ? { command: line(site.start), workdir: folder(setup) } : {}),
+  ...(managed && site.start?.length ? { command: line(site.start), workdir: setup.dir } : {}),
 })
 
 /** The job editor filled in from a job the repository suggests, with no schedule (spec §23.4). */
@@ -136,5 +133,5 @@ export const jobStart = (job: components['schemas']['RepoJob'], setup: Pick<Iglo
   name: job.name,
   program: job.run[0],
   args: job.run.slice(1),
-  workdir: folder(setup),
+  workdir: setup.dir,
 })
