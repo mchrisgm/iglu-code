@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -31,10 +32,11 @@ const rescanEvery = 24 * time.Hour
 type TemplateRights struct{ Allowed, Windows []string }
 
 func (r TemplateRights) has(t LatestTemplate) bool {
+	list := r.Allowed
 	if t.Kind == KindWindowsVM {
-		return slices.Contains(r.Windows, t.ID)
+		list = r.Windows
 	}
-	return slices.Contains(r.Allowed, cmp.Or(t.BasedOnTemplateID, t.ID))
+	return slices.Contains(list, cmp.Or(t.BasedOnTemplateID, t.ID))
 }
 
 // TemplatesFor are the templates that a person may make igloos from, blocked
@@ -375,7 +377,10 @@ func (p *Provisioner) rescanTemplates(ctx context.Context) error {
 
 func (p *Provisioner) rescan(ctx context.Context, t store.TeamTemplateRescansRow) error {
 	svc := p.svc
-	scan, err := p.scanOn(ctx, int(t.Vmid))
+	if t.Kind == KindWindowsVM && t.PartsJson == nil {
+		return errNoParts
+	}
+	scan, err := p.scanOn(ctx, hostapi.ScanRequest{VMID: int(t.Vmid), SBOM: t.PartsJson})
 	if err != nil {
 		return err
 	}
