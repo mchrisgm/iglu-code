@@ -136,6 +136,9 @@ func (s *Service) readHTTPS(ctx context.Context) (*HTTPS, error) {
 // Cover saves a certificate authority with which a device can open Iglu at
 // host. It is the one there was, unless that may not vouch for host.
 func (s *Service) Cover(ctx context.Context, host string) error {
+	if host == "" {
+		return errors.New("home: no host to cover") // as a limit, an empty name means every name
+	}
 	if err := store.New(s.db).LockInstallation(ctx); err != nil {
 		return fmt.Errorf("home: %w", err)
 	}

@@ -67,6 +67,10 @@ func TestAHomeVouchesForItselfAndNobodyElse(t *testing.T) {
 		t.Error("a home without a certificate speaks HTTPS")
 	}
 
+	if err := f.Cover(t.Context(), ""); err == nil {
+		t.Error("a request without a host made an authority for every name")
+	}
+
 	cover(t, f.Service, "nas")
 	roots := device(t, f.Service)
 	for _, host := range []string{"nas", "iglu.local", "iglu.home.arpa", "127.0.0.1"} {
