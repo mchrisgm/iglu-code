@@ -88,4 +88,9 @@ UPDATE installation SET backup_passphrase_enc = @passphrase_enc WHERE kind = 'ho
 UPDATE installation SET backup_folder = @folder, backup_at = @at, backup_problem = '' WHERE kind = 'home';
 
 -- name: SetBackupOutcome :exec
-UPDATE installation SET backup_at = @at, backup_problem = @problem WHERE kind = 'home';
+-- Of a backup into that folder: the owner may have chosen another one meanwhile.
+UPDATE installation SET backup_at = @at, backup_problem = @problem WHERE kind = 'home' AND backup_folder = @folder;
+
+-- name: EndTokens :exec
+-- Signs out every assistant and iglu command.
+UPDATE cli_tokens SET revoked_at = now() WHERE revoked_at IS NULL;

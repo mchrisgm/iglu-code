@@ -80,12 +80,18 @@ func TestTheOwnersFolderGetsABackupEveryDay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// And what was half written when a server stopped.
+	half, writing := filepath.Join(dir, "iglu-backup-1.part"), filepath.Join(dir, "iglu-backup-2.part")
+	if err := errors.Join(os.WriteFile(half, nil, 0o600), os.WriteFile(writing, nil, 0o600), os.Chtimes(half, f.now, f.now.Add(-time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	others = append(others, filepath.Base(writing))
 	f.now = f.now.Add(24 * time.Hour)
 	if made, err := f.BackUpDaily(ctx); err != nil || made == nil {
 		t.Fatalf("a day later: %+v, %v", made, err)
 	}
 	left := f.folder(t, dir)
-	if len(left) != 2+keptBackups || !slices.Contains(left, others[0]) || !slices.Contains(left, others[1]) || !slices.Contains(left, first[0]) || slices.Contains(left, others[4]) {
+	if len(left) != 3+keptBackups || !slices.Contains(left, others[len(others)-1]) || !slices.Contains(left, others[0]) || !slices.Contains(left, others[1]) || !slices.Contains(left, first[0]) || slices.Contains(left, others[4]) {
 		t.Errorf("the folder has %v", left)
 	}
 	if now, err := f.Backups(ctx); err != nil || !now.Passphrase || now.Folder != dir || now.Problem != "" || now.At.Sub(f.now).Abs() > time.Second {
@@ -128,6 +134,40 @@ func TestABackupThatFailsSaysWhy(t *testing.T) {
 		t.Fatalf("with the disk back: %+v, %v", made, err)
 	}
 	if now, err := f.Backups(ctx); err != nil || now.Problem != "" || len(f.folder(t, dir)) != 1 {
+		t.Errorf("Backups = %+v, %v", now, err)
+	}
+}
+
+// What the owner changed meanwhile stands.
+func TestABackupThatEndsLateChangesNothing(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t)
+	f.Getenv = func(name string) string { return map[string]string{"IGLU_ENC_KEYS": testKeys}[name] }
+	f.atHome(t, map[string]string{})
+	dir := t.TempDir()
+	if err := errors.Join(f.SetBackupPassphrase(ctx, backupPassphrase), f.SetBackupFolder(ctx, dir)); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(24 * time.Hour)
+	f.backingUp.Lock() // has it wait halfway
+	end := make(chan error)
+	go func() {
+		_, err := f.BackUpDaily(ctx)
+		end <- err
+	}()
+	for deadline := time.Now().Add(20 * time.Second); len(f.folder(t, dir)) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the daily backup does not begin")
+		}
+	}
+	if err := f.SetBackupFolder(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	f.backingUp.Unlock()
+	if err := <-end; err != nil {
+		t.Fatal(err)
+	}
+	if now, err := f.Backups(ctx); err != nil || now.Folder != "" || !now.At.IsZero() {
 		t.Errorf("Backups = %+v, %v", now, err)
 	}
 }

@@ -250,7 +250,7 @@ A backup goes into a new Iglu, whose database nobody has used:
 3. Choose **Restore from a backup**, then the file and its passphrase. Iglu shows whose backup it is,
    and from when, before it changes anything.
 4. Open Iglu, and enter the passcode that you had when the backup was made. Your other devices enter
-   it once more too.
+   it once more too, and AI assistants and the `iglu` command have to be connected again.
 
 Either all of the backup is put back or nothing is. If the new server cannot use the Proxmox server of the
 backup, Iglu says so and starts without one: connect it under **Home settings → Proxmox**.
@@ -267,10 +267,11 @@ Some more, if it applies to you:
   `/var/lib/iglu/enc-keys`.
 - **A company's backup** is restored in the same way, without `IGLU_BASE_URL` in the environment while
   you do it, because Iglu shows the first page only then. The backup brings that address along, and the
-  company's DNS and HTTPS proxy have to point to the new server.
-- **Iglu puts a new schema in the place of the old one**, so its database user has to be allowed to
-  make one, and rights that you gave other database users are gone. Give them again, such as those
-  of [`audit-grants.sql`](../ops/audit-grants.sql).
+  company's DNS and HTTPS proxy have to point to the new server. What goes with a file on the server is
+  not in the backup: set the variables of `iglu-hostd` and of a secrets store there again.
+- **Iglu puts a new schema in the place of the old one**, so its database user has to own the database,
+  and rights that you gave other database users are gone. Give them again, such as those of
+  [`audit-grants.sql`](../ops/audit-grants.sql).
 
 ## Settings in the environment
 

@@ -23,7 +23,8 @@ import (
 
 // Carried are the variables of the server's environment that a backup takes
 // along: those that have no setting, and that mean the same on another server.
-// One that names a file or a port does not.
+// One that names a file or a port does not, nor do those that need such a file:
+// of a secrets store and of iglu-hostd.
 var Carried = []string{"IGLU_BASE_URL", "IGLU_WORKSPACE_DOMAIN", "IGLU_ENTRA_CLIENT_SECRET", "IGLU_ENTRA_PUSH_CLIENT_SECRET", "IGLU_OIDC_CLIENT_SECRET",
 	"IGLU_GITHUB_CLIENT_SECRET", "IGLU_PVE_TOKEN_SECRET", "IGLU_PVE_CA", "IGLU_DATA_AWS_ACCESS_KEY_ID", "IGLU_DATA_AWS_SECRET_ACCESS_KEY",
 	"IGLU_BOOTSTRAP_ADMIN_UPNS", "IGLU_ALERT_WEBHOOK_SECRET", "IGLU_COLLAB_KEY", "METRICS_TOKEN", "METRICS_ALLOW_CIDRS"}
@@ -46,7 +47,9 @@ func (s *Service) BackUp(ctx context.Context, w io.Writer, passphrase string) (b
 	}
 	switch {
 	case now == nil:
-		src.Of = s.Getenv("IGLU_BASE_URL")
+		if src.Of = s.Getenv("IGLU_BASE_URL"); src.Of == "" {
+			return backup.Manifest{}, errors.New("IGLU_BASE_URL is not set. Load the environment of iglu-server first: the backup needs it to configure another server")
+		}
 	case now.Home:
 		owner, err := s.Owner(ctx)
 		if err != nil {
@@ -64,6 +67,9 @@ const keptBackups = 14
 
 // backupLayout names a backup by the time it was made.
 const backupLayout = "iglu-backup-20060102-150405.tar.gz.age"
+
+// halfBackup names one that is being written.
+const halfBackup = "iglu-backup-*.part"
 
 // BackupName is the name of a backup that is made now.
 func (s *Service) BackupName() string { return s.now().UTC().Format(backupLayout) }
@@ -143,12 +149,12 @@ func (s *Service) BackUpDaily(ctx context.Context) (*Daily, error) {
 		return nil, err
 	}
 	out := &Daily{Folder: was.Folder}
-	now := store.SetBackupOutcomeParams{At: pgtype.Timestamptz{Time: s.now(), Valid: true}}
+	now := store.SetBackupOutcomeParams{Folder: was.Folder, At: pgtype.Timestamptz{Time: s.now(), Valid: true}}
 	// Not made if it is missing: that is a disk that is not there.
 	failed := s.writeTo(ctx, was.Folder)
 	if failed != nil {
 		out.News = was.Problem == ""
-		now = store.SetBackupOutcomeParams{At: pgtype.Timestamptz{Time: was.At, Valid: !was.At.IsZero()}, Problem: "Something went wrong. The log of the Iglu server says what."}
+		now.At, now.Problem = pgtype.Timestamptz{Time: was.At, Valid: !was.At.IsZero()}, "Something went wrong. The log of the Iglu server says what."
 		if wrong, ok := errors.AsType[*WrongError](failed); ok {
 			now.Problem = wrong.Message
 		}
@@ -206,7 +212,7 @@ func unkept(folder string, err error) error {
 func (s *Service) writeTo(ctx context.Context, folder string) (err error) {
 	defer func() { err = unkept(folder, err) }()
 	// Written aside and renamed, so that a backup is never half there.
-	f, err := os.CreateTemp(folder, "iglu-backup-*.part")
+	f, err := os.CreateTemp(folder, halfBackup)
 	if err != nil {
 		return err
 	}
@@ -218,21 +224,31 @@ func (s *Service) writeTo(ctx context.Context, folder string) (err error) {
 	if err := os.Rename(f.Name(), filepath.Join(folder, s.BackupName())); err != nil {
 		return err
 	}
-	return prune(folder)
+	return prune(folder, s.now())
 }
 
 // prune leaves the newest backups in folder, and every file that is not one.
-func prune(folder string) error {
+func prune(folder string, now time.Time) error {
 	files, err := os.ReadDir(folder) // by name, so by age
 	if err != nil {
 		return err
 	}
+	var old []string
 	files = slices.DeleteFunc(files, func(f fs.DirEntry) bool {
+		if half, _ := filepath.Match(halfBackup, f.Name()); half {
+			// A server that stopped left it, unless somebody is writing it.
+			if about, err := f.Info(); err == nil && about.Mode().IsRegular() && now.Sub(about.ModTime()) > 24*time.Hour {
+				old = append(old, f.Name())
+			}
+		}
 		_, err := time.Parse(backupLayout, f.Name())
 		return err != nil || !f.Type().IsRegular()
 	})
-	for _, old := range files[:max(0, len(files)-keptBackups)] {
-		if err := os.Remove(filepath.Join(folder, old.Name())); err != nil {
+	for _, f := range files[:max(0, len(files)-keptBackups)] {
+		old = append(old, f.Name())
+	}
+	for _, name := range old {
+		if err := os.Remove(filepath.Join(folder, name)); err != nil && !errors.Is(err, fs.ErrNotExist) { // another backup made room too
 			return err
 		}
 	}

@@ -52,6 +52,16 @@ func (q *Queries) DatabaseInUse(ctx context.Context) (pgtype.Bool, error) {
 	return column_1, err
 }
 
+const endTokens = `-- name: EndTokens :exec
+UPDATE cli_tokens SET revoked_at = now() WHERE revoked_at IS NULL
+`
+
+// Signs out every assistant and iglu command.
+func (q *Queries) EndTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endTokens)
+	return err
+}
+
 const homeBackups = `-- name: HomeBackups :one
 SELECT backup_passphrase_enc, backup_folder, backup_at, backup_problem FROM installation WHERE kind = 'home'
 `
@@ -258,16 +268,18 @@ func (q *Queries) SetBackupFolder(ctx context.Context, arg SetBackupFolderParams
 }
 
 const setBackupOutcome = `-- name: SetBackupOutcome :exec
-UPDATE installation SET backup_at = $1, backup_problem = $2 WHERE kind = 'home'
+UPDATE installation SET backup_at = $1, backup_problem = $2 WHERE kind = 'home' AND backup_folder = $3
 `
 
 type SetBackupOutcomeParams struct {
 	At      pgtype.Timestamptz
 	Problem string
+	Folder  string
 }
 
+// Of a backup into that folder: the owner may have chosen another one meanwhile.
 func (q *Queries) SetBackupOutcome(ctx context.Context, arg SetBackupOutcomeParams) error {
-	_, err := q.db.Exec(ctx, setBackupOutcome, arg.At, arg.Problem)
+	_, err := q.db.Exec(ctx, setBackupOutcome, arg.At, arg.Problem, arg.Folder)
 	return err
 }
 

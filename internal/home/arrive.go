@@ -14,8 +14,12 @@ import (
 
 // Arrive makes what a backup brought the installation of this server, with the
 // values that the environment of its old one had (§49.4). A home is at address
-// from now on.
+// from now on. Assistants and iglu commands sign in again as every device does:
+// one of them may have been signed out since the backup.
 func (s *Service) Arrive(ctx context.Context, environment map[string]string, address string) error {
+	if err := store.New(s.db).EndTokens(ctx); err != nil {
+		return fmt.Errorf("home: %w", err)
+	}
 	now, err := s.Installation(ctx)
 	if err != nil {
 		return err

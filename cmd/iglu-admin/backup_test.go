@@ -25,7 +25,14 @@ func TestBackUpWritesOneNewFile(t *testing.T) {
 		t.Errorf("a backup that failed left its file: %v", err)
 	}
 
+	// Without the company's address, the backup could not be put back.
 	env["stdin"] = "correct horse battery\n"
+	address := env["IGLU_BASE_URL"]
+	delete(env, "IGLU_BASE_URL")
+	if code, _, errs := admin(env, "backup", file); code != 1 || !strings.Contains(errs, "IGLU_BASE_URL") {
+		t.Errorf("without the address = %d %q", code, errs)
+	}
+	env["IGLU_BASE_URL"] = address
 	code, out, errs := admin(env, "backup", file)
 	if code != 0 || strings.Contains(out+errs, "correct horse") {
 		t.Fatalf("a backup = %d %q %q, want 0 without the passphrase in it", code, out, errs)

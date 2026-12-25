@@ -119,6 +119,10 @@ func TestAHomeComesBackFromItsBackup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := opened(t, old["IGLU_DATABASE_URL"]).Exec(ctx, `INSERT INTO cli_tokens (user_id, scopes, token_hash, token_expires_at, machine, os, client_version, created_at, last_used_at, expires_at, kind)
+SELECT id, '{}', '\x01', now() + interval '1 year', 'laptop', '', '', now(), now(), now() + interval '1 year', 'key' FROM users`); err != nil {
+		t.Fatal(err)
+	}
 	file, _ := backedUp(t, old)
 
 	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
@@ -167,14 +171,51 @@ func TestAHomeComesBackFromItsBackup(t *testing.T) {
 	if v, err := audit.New(pool, keys).Verify(ctx); err != nil || v.BrokenAt != 0 {
 		t.Errorf("the audit log: %+v, %v", v, err)
 	}
-	var restores int
+	var restores, signedIn int
 	var at string
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit_events WHERE action = 'first_start.restore'), (SELECT value_json #>> '{}' FROM settings WHERE key = 'cluster.pve_url')`).Scan(&restores, &at); err != nil || restores != 1 || at != "" {
-		t.Errorf("%d restores in the audit log, Proxmox at %q, %v", restores, at, err)
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit_events WHERE action = 'first_start.restore'), (SELECT value_json #>> '{}' FROM settings WHERE key = 'cluster.pve_url'),
+    (SELECT count(*) FROM cli_tokens WHERE revoked_at IS NULL)`).Scan(&restores, &at, &signedIn); err != nil || restores != 1 || at != "" || signedIn != 0 {
+		t.Errorf("%d restores in the audit log, Proxmox at %q, %d signed in, %v", restores, at, signedIn, err)
 	}
 	// The next start reads the same.
 	if _, end = begin(t, env); waitFor(t, end).getenv("IGLU_ENC_KEYS") != was {
 		t.Error("the next start has other keys")
+	}
+}
+
+// The keys of the server fit its database, whatever goes wrong.
+func TestARestoreThatFailsAtTheEndLeavesTheKeys(t *testing.T) {
+	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	address, end := begin(t, old)
+	if status, body := browser(t, address)("POST", "/api/first-start/finish", `{"home":true,"time_zone":"Europe/London","name":"Robin","passcode":"246810"}`); status != 200 {
+		t.Fatalf("finish = %d %s", status, body)
+	}
+	if got := waitFor(t, end); got.err != nil {
+		t.Fatal(got.err)
+	}
+	file, _ := backedUp(t, old)
+
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	address, _ = begin(t, env)
+	before, err := home.Keys(from(env), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := opened(t, env["IGLU_DATABASE_URL"])
+	// The last step, which gives the schema its name, fails.
+	if _, err := pool.Exec(t.Context(), `CREATE SCHEMA trouble;
+CREATE FUNCTION trouble.no() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'no'; END $$;
+CREATE EVENT TRIGGER no ON ddl_command_start WHEN TAG IN ('ALTER SCHEMA') EXECUTE FUNCTION trouble.no()`); err != nil {
+		t.Fatal(err)
+	}
+	if status, out := sent(t, address, passphrase, true, file); status != 500 {
+		t.Errorf("the restore = %d %v", status, out)
+	}
+	if after, err := home.Keys(from(env), false); err != nil || after != before || schemas(t, pool) != 0 {
+		t.Errorf("the keys are the same: %v, %v; %d schemas are left", after == before, err, schemas(t, pool))
+	}
+	if status, _ := browser(t, address)("GET", "/api/first-start", ""); status != 200 {
+		t.Errorf("the first start = %d", status)
 	}
 }
 
