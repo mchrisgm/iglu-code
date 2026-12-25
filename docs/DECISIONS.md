@@ -12957,3 +12957,28 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **The rules that hold a person's own secrets are an encrypted file**, as their secrets are (D-1011).
 - **Iglu's extension names the firm's files by their Linux paths**, and Prettier's extension fills in no variables. The template's build writes the paths of Windows into the copy that it ships.
 - **An igloo from an older template goes on without the checks**, as Windows igloos did, and Iglu does not report it each time. The hooks advise people. The hard controls are on the git host.
+
+## D-1019: Graphics cards and team templates in Windows igloos (§12.17, §12.16, §12.18)
+
+**Graphics cards**
+
+- **A Windows igloo gets a whole card**, as Linux virtual machines do. Shared cards and slices belong to containers: a card that virtual machines share needs NVIDIA's vGPU software, which has a licence and a licence server of its own.
+- **The driver waits in Windows' driver store.** NVIDIA's installer refuses a machine without a card, and the machine that builds the template has none. Windows installs a driver from its store by itself once it finds the card.
+- **Only the driver for professional cards** (Tesla, RTX PRO, Quadro). Each of NVIDIA's lists of cards takes 2 GB of every igloo. Firms with GeForce cards install that driver with `--programs`.
+
+**Team templates**
+
+- **The account goes, and a new one comes.** The next igloo's user is another account to Windows, with keys of its own for what programs encrypt. Iglu takes the folder and the registry of the old one away and keeps
+  a list of places in which package managers, R and Office have programs, packages and add-ins. **Rejected:** a list of what to remove, as for Linux. Every program in Windows keeps its sign-ins and recent files
+  somewhere else in `AppData` and the registry, so such a list would always miss some.
+- **Of the registry only the user's `Path` stays**, because programs that people install for themselves are found by it.
+- **Documents, the desktop and Downloads always go**, also when the author keeps the work folder. The dialog says so.
+- **What stays belongs to the administrators**, with all rights for the igloo's user, who is the one member of Remote Desktop Users. So the first start of an igloo need not change the owner of each file.
+- **Sysprep runs again.** Without it every igloo of the template would have the same security identifier, keys of the machine, certificate of the remote desktop and number for the activation server.
+  The template brings what this needs, in the folder `publish`, so an igloo of an older template is refused with that reason.
+- **The agent writes over the free space.** Proxmox copies the disk of a virtual machine block by block, so the second copy, which leaves deleted files behind in a container, does not do so here. Zeros take no room on a storage with
+  discard. The paging file needs nothing: its key goes at each restart.
+- **The copy lists its own programs, with syft, and the node compares the list with known vulnerabilities.** `iglu-hostd` would otherwise have to mount a disk that a person wrote, with a driver for NTFS in the kernel of the node.
+  Trivy inside the copy does not do, because it wants a list from the internet as soon as it meets a program in Java, and the copy reaches Iglu alone. The list is taken from Windows igloos only. An author who is an administrator could falsify it, as they could prepare the
+  igloo in other ways: [the guide](admin/team-templates.md#what-is-removed) says whom to give both rights.
+- **Linux virtual machine igloos still cannot become team templates.** Nobody asked for it, and their agent does not write over free space.
