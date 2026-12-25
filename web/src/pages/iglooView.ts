@@ -311,6 +311,9 @@ export const chipReach = (v: { exposure: string; include_collaborators: boolean 
 export const recordingText = (days: number) =>
   `Commands typed in this igloo’s terminals are recorded, with known secrets hidden. Command auditors can read them for ${days} ${days === 1 ? 'day' : 'days'}, and have to give a reason each time.`
 
-/** The same for a Windows igloo, whose desktop is recorded (spec §12.18). */
-export const desktopRecordingText = (days: number) =>
-  `What this igloo’s desktop shows is recorded, but not the keys you press. Command auditors can watch it for ${days} ${days === 1 ? 'day' : 'days'}, and have to give a reason each time.`
+/** The same for a Windows igloo, whose desktop is recorded too (spec §12.18). */
+export function windowsRecordingText(desktop: number, commands: number) {
+  const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
+  const kept = desktop === commands ? `see both for ${days(desktop)}` : `watch the desktop for ${days(desktop)} and read the commands for ${days(commands)}`
+  return `What this igloo’s desktop shows is recorded, but not the keys you press, and so are the commands typed in PowerShell, with known secrets hidden. Command auditors can ${kept}, and have to give a reason each time.`
+}

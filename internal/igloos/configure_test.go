@@ -530,16 +530,16 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 		{`{"sync.local_ide":"ssh_gateway"}`, agentapi.Config{Packages: none, ExtensionsAllowed: own, SSH: true}},
 		{`{"sync.local_ide":"off"}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
 	} {
-		got, err := (&Service{pool: pool}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
+		got, err := (&Service{pool: pool}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, "", []byte(tc.settings))
 		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, %v", tc.settings, got, err)
 		}
 	}
-	if _, err := (&Service{pool: pool}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"features.sudo":"yes"}`)); err == nil {
+	if _, err := (&Service{pool: pool}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, "", []byte(`{"features.sudo":"yes"}`)); err == nil {
 		t.Error("a malformed setting was accepted")
 	}
 	// With Iglu's igloo-facing address known, the igloo is pointed at its egress proxy.
-	got, err := (&Service{pool: pool, Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{}`))
+	got, err := (&Service{pool: pool, Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, "", []byte(`{}`))
 	if err != nil || got.Proxy != "http://10.77.0.2:3128" || got.NoProxy != "localhost,127.0.0.1,::1,10.77.0.2" {
 		t.Errorf("proxy config = %+v, %v", got, err)
 	}
@@ -561,7 +561,7 @@ func TestCommandAuditFollowsTheIglooAndItsOwnersPolicies(t *testing.T) {
 		{`{"audit.command_audit":"off"}`, ents{"audit.command_audit": `"commands"`}, true}, // required since the igloo was made
 	} {
 		s := &Service{Entitlements: tc.policy, pool: f.pool}
-		cfg, err := s.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
+		cfg, err := s.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, "", []byte(tc.settings))
 		on, err2 := s.CommandAudit(ctx, store.Igloo{SettingsJson: []byte(tc.settings)})
 		if err != nil || err2 != nil || cfg.CommandAudit != tc.want || on != tc.want {
 			t.Errorf("%s with %v: config %v, reports taken %v (%v, %v), want %v", tc.settings, tc.policy, cfg.CommandAudit, on, err, err2, tc.want)
@@ -580,7 +580,7 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	}
 	// Public registries and the lock are the owner's entitlements.
 	f.Entitlements = ents{"packages.allow_public_registries": "false", "packages.package_config_locked": "true"}
-	cfg, err := f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds", "gone"]}`))
+	cfg, err := f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, "", []byte(`{"packages.package_profiles": ["ds", "gone"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	}
 	// Public registries allowed: Debian's own sources stay on.
 	f.Entitlements = ents{"packages.allow_public_registries": "true"}
-	cfg, err = f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`))
+	cfg, err = f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, "", []byte(`{"packages.package_profiles": ["ds"]}`))
 	if err != nil || cfg.AptDefaultsOff || cfg.PackagesLocked || len(cfg.Packages) != 3 {
 		t.Errorf("with public registries: %+v, %v", cfg, err)
 	}
@@ -602,7 +602,7 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `UPDATE package_profiles SET entries_json = '{"pip": ["nexus-pypi"]}', version = version + 1`); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err = f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`)); err != nil || ConfigHash(cfg) == before {
+	if cfg, err = f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, "", []byte(`{"packages.package_profiles": ["ds"]}`)); err != nil || ConfigHash(cfg) == before {
 		t.Errorf("a changed profile kept the hash: %v", err)
 	}
 }

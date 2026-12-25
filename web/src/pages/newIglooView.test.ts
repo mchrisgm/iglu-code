@@ -102,7 +102,7 @@ describe('virtual machines', () => {
         ['features.terminal', 'features.docker', 'features.extensions', 'features.sudo', 'workspace.apps', 'workspace.default_app', 'sync.local_ide', 'jobs.jobs', 'hosting.max_exposure', 'gpu.mode', 'audit.command_audit', 'audit.session_recording', 'hygiene.secret_scanning'].map((key) => def({ key })),
         kind,
       ).map((f) => f.key)
-    expect(keys('vm_windows')).toEqual(['features.extensions', 'features.sudo', 'audit.session_recording'])
+    expect(keys('vm_windows')).toEqual(['features.terminal', 'features.extensions', 'features.sudo', 'audit.session_recording'])
     expect(keys('lxc')).not.toContain('audit.session_recording')
     expect(keys('lxc')).toContain('audit.command_audit')
   })

@@ -266,7 +266,7 @@ func TestANewIglooKeepsWhatItsRepositoryDeclares(t *testing.T) {
 	if v := f.setupOf(t, ig.ID); v.State != "pending" || v.Repo != "firm/app" || !slices.Equal(v.Config.Setup[0].Run, []string{"uv", "sync"}) {
 		t.Fatalf("the setup is %+v", v)
 	}
-	if cfg, err := f.agentConfig(t.Context(), ig.ID, ig.OwnerID, ig.SettingsJson); err != nil || cfg.Env["APP_ENV"] != "dev" {
+	if cfg, err := f.agentConfig(t.Context(), ig.ID, ig.OwnerID, ig.WorkspaceKind, ig.SettingsJson); err != nil || cfg.Env["APP_ENV"] != "dev" {
 		t.Errorf("the igloo's shells get %v, %v", cfg.Env, err)
 	}
 

@@ -180,7 +180,7 @@ func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 func TestAWindowsIgloosEditorIsToldAboutIt(t *testing.T) {
 	d := &dialled{}
 	f, id := builtWindows(t, d)
-	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"audit.command_audit": "commands"}' WHERE id = $1`, id)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"audit.session_recording": "on"}' WHERE id = $1`, id)
 	r := NewReconciler(f.Service, testNetwork, generous, notify.New(f.pool))
 	d.editorErr = &agentapi.Refused{Status: http.StatusNotFound}
 	if err := r.Pass(t.Context()); err != nil {
@@ -190,8 +190,9 @@ func TestAWindowsIgloosEditorIsToldAboutIt(t *testing.T) {
 	if err := r.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.editor) != 1 || d.editor[0].IglooID != id.String() || d.editor[0].CommandsRecorded { // its screen is
-		t.Errorf("the editor was told %+v", d.editor)
+	// Recording the desktop records the commands typed there too.
+	if len(d.editor) != 1 || d.editor[0].IglooID != id.String() || !d.editor[0].CommandsRecorded || !d.applied[len(d.applied)-1].CommandAudit {
+		t.Errorf("the editor was told %+v, and the agent %+v", d.editor, d.applied)
 	}
 }
 
@@ -256,7 +257,7 @@ func TestWindowsMayTakeLongerToEnrol(t *testing.T) {
 	}
 }
 
-func TestAWindowsTemplateShipsItsDesktopOnly(t *testing.T) {
+func TestAWindowsTemplateShipsItsDesktop(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
 	tpl := Template{ID: "windows-11", Version: "1", Name: "Windows 11", Flavour: "windows", VMID: 9100, BuildID: "b1", Kind: KindWindowsVM}

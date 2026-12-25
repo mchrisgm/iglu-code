@@ -288,7 +288,7 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 	if err != nil {
 		return err
 	}
-	if err := s.applyConfig(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson); err != nil {
+	if err := s.applyConfig(ctx, ig.ID, now.OwnerID, ig.WorkspaceKind, agent, now.SettingsJson); err != nil {
 		return err
 	}
 	if err := s.applyApps(ctx, ig.ID, agent, now.SettingsJson, true, agentapi.Status{}); err != nil {
