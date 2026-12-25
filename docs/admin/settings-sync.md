@@ -80,6 +80,18 @@ The igloo's events show the end of what the script printed, with the igloo's inj
 masked. A script that fails is reported to its owner and is not run again. The igloo works
 without it.
 
+## Windows igloos
+
+Both work in [Windows igloos](windows-igloos.md) whose template is new enough. The settings are those of VS Code on the desktop, so what a
+person sets in a Linux igloo comes along, and the other way round.
+
+- **Extensions** come from Microsoft's marketplace (`marketplace.visualstudio.com` and `*.vsassets.io`), and not from your Open VSX mirror. The igloo's
+  [egress](network.md) has to allow both. One that only Open VSX has stays on the person's list.
+- **A script for Windows goes first.** With `install.sh` chosen and an `install.ps1` beside it, a Windows igloo runs `install.ps1` in PowerShell. Without
+  one, `install.sh` runs in the Bash that comes with Git for Windows. Scripts that end in `.cmd` or `.bat` work too.
+- `~/.dotfiles` is `C:\Users\iglu\.dotfiles`.
+- Programs that the script starts and leaves running end with it.
+
 ## When something does not arrive
 
 An igloo never waits for either feature: it starts first, and the rest follows within about 15

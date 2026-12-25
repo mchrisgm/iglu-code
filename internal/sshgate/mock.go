@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -24,8 +25,11 @@ import (
 type Mock struct {
 	mu   sync.Mutex
 	host ssh.Signer
-	keys map[netip.Addr][]byte
+	let  map[netip.Addr]mockIgloo
 }
+
+// mockIgloo is an igloo that expects someone: their key, and what its terminal asks with.
+type mockIgloo struct{ key, prompt string }
 
 // Session is Gateway.Agent.
 func (m *Mock) Session(_ context.Context, ig store.Igloo, req agentapi.SSHSession) (agentapi.SSHReady, error) {
@@ -43,9 +47,13 @@ func (m *Mock) Session(_ context.Context, ig store.Igloo, req agentapi.SSHSessio
 		if m.host, err = ssh.NewSignerFromKey(private); err != nil {
 			return agentapi.SSHReady{}, err
 		}
-		m.keys = map[netip.Addr][]byte{}
+		m.let = map[netip.Addr]mockIgloo{}
 	}
-	m.keys[*ig.Ip] = key.Marshal()
+	in := mockIgloo{string(key.Marshal()), "dev@igloo:~$ "}
+	if ig.WorkspaceKind == entitlements.KindWindowsVM {
+		in.prompt = "PS " + agentapi.WindowsHome + "> "
+	}
+	m.let[*ig.Ip] = in
 	return agentapi.SSHReady{HostKey: string(ssh.MarshalAuthorizedKey(m.host.PublicKey()))}, nil
 }
 
@@ -74,12 +82,14 @@ func (m *Mock) Dial(ctx context.Context, addr netip.AddrPort) (net.Conn, error) 
 
 func (m *Mock) serve(conn net.Conn, addr netip.Addr) {
 	defer func() { _ = conn.Close() }()
+	var prompt string
 	config := &ssh.ServerConfig{PublicKeyCallback: func(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if meta.User() != "dev" || string(m.keys[addr]) != string(key.Marshal()) {
+		if meta.User() != "dev" || m.let[addr].key != string(key.Marshal()) {
 			return nil, errors.New("not the session's key")
 		}
+		prompt = m.let[addr].prompt
 		return nil, nil //nolint:nilnil // no permissions to set
 	}}
 	m.mu.Lock()
@@ -97,17 +107,17 @@ func (m *Mock) serve(conn net.Conn, addr netip.Addr) {
 			continue
 		}
 		if c, asks, err := ch.Accept(); err == nil {
-			go mockSession(c, asks)
+			go mockSession(c, asks, prompt)
 		}
 	}
 }
 
-func mockSession(ch ssh.Channel, asks <-chan *ssh.Request) {
+func mockSession(ch ssh.Channel, asks <-chan *ssh.Request, prompt string) {
 	for r := range asks {
 		switch r.Type {
 		case "shell":
 			_ = r.Reply(true, nil)
-			go func() { mockShell(ch); mockExit(ch) }()
+			go func() { mockShell(ch, prompt); mockExit(ch) }()
 		case "exec":
 			_ = r.Reply(true, nil)
 			var command struct{ Line string }
@@ -126,8 +136,7 @@ func mockExit(ch ssh.Channel) {
 }
 
 // mockShell echoes what is typed, until exit or Ctrl+D.
-func mockShell(ch io.ReadWriter) {
-	const prompt = "dev@igloo:~$ "
+func mockShell(ch io.ReadWriter, prompt string) {
 	_, _ = io.WriteString(ch, "This is mock mode: you reached your igloo's terminal, but nothing runs here. Type exit to leave.\r\n"+prompt)
 	var line []byte
 	for b := make([]byte, 1); ; {

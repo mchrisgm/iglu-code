@@ -102,6 +102,7 @@ var mockPolicies = []struct {
 		"igloos.max_igloos": 4, "igloos.max_running_igloos": 2, "workspace.kinds": []string{"lxc", "vm_windows"}, "workspace.windows_templates": []string{"windows-11"},
 		"workspace.vm_sizes":   map[string]int{"cores": 4, "memory_mb": 16384, "disk_gb": 120},
 		"features.file_upload": "on", "features.file_download": "on", "audit.session_recording": "on",
+		"sync.settings_sync": true, "sync.dotfiles": true, "sync.local_ide": "ssh_gateway",
 		"jobs.jobs": "scheduled", "jobs.max_schedules": 2, "jobs.max_concurrent_jobs": 1, "jobs.max_job_runtime_hours": 4,
 		"hosting.enabled": true, "hosting.max_exposure": "iglu_users", "hosting.site_types": []string{"live_port", "static_live"},
 		"hosting.managed_processes": true, "hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 2, "hosting.max_days": map[string]int{"iglu_users": 30}}},

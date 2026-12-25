@@ -147,6 +147,11 @@ has the desktop open. Three things differ:
 The work folder is `C:\Users\iglu\work`. A script runs as `powershell` with the arguments `-File` and its name. A notebook job needs a template made `--with python`.
 All of this comes with the template, so rebuild it for igloos you made before.
 
+### Their own editor, settings and dotfiles
+
+A [local editor](local-editor.md) over SSH, [settings sync](settings-sync.md) and [dotfiles](settings-sync.md#dotfiles) follow the same policies as in
+Linux igloos. What is different in Windows is on those two pages. They come with the template too.
+
 ### Working together
 
 The owner can [invite colleagues](collaboration.md) to see the desktop while they have it open. With **Guest terminals** in the owner's policy,
@@ -209,7 +214,8 @@ audit**, or when the person turns recording on for their igloo: with one of the 
 command audit attaches only to a Windows igloo that is recorded.
 
 Commands are recorded in Windows PowerShell and in PowerShell 7, if you install it. What people type into `cmd.exe`, the PowerShell ISE or
-another program is only on the recording of the screen. Commands typed on the desktop are marked `desktop`. While
+another program is only on the recording of the screen. Over [SSH](local-editor.md) there is no screen to record: what somebody types at PowerShell's prompt there
+is kept, and a command given to `ssh` itself is not, as in Linux igloos. Commands typed on the desktop are marked `desktop`. While
 [guests](collaboration.md) use its keyboard, the recording of the screen shows who was there.
 
 **A recording shows everything that was on the screen**, which includes private messages someone
@@ -227,7 +233,6 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
 
 - VS Code in the browser, JupyterLab and RStudio (programs in Windows take their place);
 - Docker;
-- a [local editor](local-editor.md) over SSH, [settings sync](settings-sync.md) and dotfiles;
 - the catalogue of [language versions](runtimes.md) and a repository's own setup steps
   ([repo-setup.md](repo-setup.md));
 - [code-quality hooks](code-quality.md) and secret scanning at commit. Set both up as checks of the repository instead;

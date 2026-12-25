@@ -203,7 +203,7 @@ function ChooseDialog({ now, defaultScript, onClose, onSaved }: { now?: Choice; 
                 maxLength={500}
                 autoComplete="off"
                 spellCheck={false}
-                help={`A path inside the repository. It may run for 5 minutes. Empty uses ${defaultScript}.`}
+                help={`A path inside the repository. It may run for 5 minutes. Empty uses ${defaultScript}. A Windows igloo runs the script of the same name that ends in .ps1, if there is one.`}
                 error={field === 'script' ? error?.detail : undefined}
                 data-tour="dotfiles-script"
               />

@@ -18,9 +18,7 @@ func IsVM(kind string) bool { return kind == KindLinuxVM || kind == KindWindowsV
 
 // linuxOnly are the features that a Windows igloo does not have, each with its
 // value for off (D-926).
-var linuxOnly = map[string]string{
-	"features.docker": "false", "sync.settings_sync": "false", "sync.dotfiles": "false", "sync.local_ide": `"off"`,
-}
+var linuxOnly = map[string]string{"features.docker": "false"}
 
 // vmSizes are the parts of workspace.vm_sizes, by the igloo setting that each
 // is the ceiling of in a virtual machine.
