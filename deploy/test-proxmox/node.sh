@@ -167,7 +167,7 @@ pvesm set local --content backup,iso,vztmpl
 scripts/create-proxmox-role.sh iglu local-zfs vmbr1 local >token
 scripts/install-hostd.sh install hostd pve "$2" bin/iglu-hostd
 pveam update >/dev/null
-pveam download local "$(pveam available --section system | awk '/debian-12-standard/ { print $2 }')" >/dev/null
+pveam download local "$(pveam available --section system | awk '/debian-12-standard_.*_amd64[.]/ { print $2 }')" >/dev/null
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/&lsm=landlock,lockdown,yama,integrity,apparmor /' /etc/default/grub
 update-grub
 pveversion
