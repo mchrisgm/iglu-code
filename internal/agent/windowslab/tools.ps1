@@ -2,40 +2,33 @@ $ErrorActionPreference = 'Continue'
 $lab = "$HOME\lab"; New-Item -ItemType Directory -Force $lab, C:\labcreds, C:\lab | Out-Null
 function Part($name, $block) { "::group::$name"; try { & $block 2>&1 | Out-String -Width 300 } catch { "FAILED: $_" }; '::endgroup::' }
 
-Part 'cargo type' {
+
+Part 'cargo' {
+  Set-Content C:\labcreds\server.py @"
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    a = self.headers.get('Authorization')
+    open(r'C:\labcreds\log.txt', 'a').write(f'GET {self.path} auth={a}\n')
+    self.send_response(200 if a else 401); self.send_header('WWW-Authenticate', 'Basic'); self.end_headers()
+    if a: self.wfile.write(b'{"dl":"http://127.0.0.1:9000/dl","auth-required":true}')
+http.server.HTTPServer(('127.0.0.1', 9000), H).serve_forever()
+"@
+  $p = Start-Process python -ArgumentList 'C:\labcreds\server.py' -PassThru -WindowStyle Hidden
+  Start-Sleep 3
+  New-Item -ItemType Directory -Force C:\Users\.cargo, $lab\cargo\src | Out-Null; Set-Location $lab\cargo
   Set-Content -NoNewline -Path C:\labcreds\cargo -Value 'Basic dTpw'
   Get-ChildItem C:\labcreds
-  cmd /c type C:\labcreds\cargo
-  python -c "import subprocess; print(subprocess.run(['cmd','/c','type','C:\\labcreds\\cargo'], capture_output=True))"
-}
-Part 'SQLite ODBC' {
-  curl.exe -sSL -o C:\lab\sqliteodbc.exe http://www.ch-werner.de/sqliteodbc/sqliteodbc_w64.exe
-  (Get-FileHash C:\lab\sqliteodbc.exe).Hash
-  $p = Start-Process C:\lab\sqliteodbc.exe -ArgumentList '/S' -PassThru
-  if (-not $p.WaitForExit(90000)) { 'it still runs'; Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle } else { "exit $($p.ExitCode)" }
-  Get-OdbcDriver -Platform 64-bit | Format-Table Name, @{n='dll';e={$_.Attribute['Driver']}}
-  Get-ChildItem 'C:\Program Files\SQLite*' -Recurse | Select-Object -First 30 FullName
-  $c = New-Object System.Data.Odbc.OdbcConnection 'Driver={SQLite3 ODBC Driver};Database=C:\lab\x.db'
-  $c.Open(); $q = $c.CreateCommand(); $q.CommandText = 'select sqlite_version()'; $q.ExecuteScalar(); $c.Close()
-}
-Part 'Oracle ODBC' {
-  $b = 'https://download.oracle.com/otn_software/nt/instantclient/2326400'
-  foreach ($n in 'basiclite', 'odbc') { curl.exe -sSL -o "C:\lab\$n.zip" "$b/instantclient-$n-windows.x64-23.26.4.0.0.zip"; (Get-FileHash "C:\lab\$n.zip").Hash; Expand-Archive "C:\lab\$n.zip" C:\Oracle -Force }
-  Get-ChildItem C:\Oracle -Recurse | Select-Object -First 60 FullName, Length
-  $dir = (Get-ChildItem C:\Oracle -Directory -Filter 'instantclient_*' | Select-Object -First 1).FullName
-  Push-Location $dir
-  $p = Start-Process "$dir\odbc_install.exe" -WorkingDirectory $dir -PassThru -RedirectStandardOutput C:\lab\o.txt -RedirectStandardError C:\lab\e.txt
-  if (-not $p.WaitForExit(60000)) { 'it still runs'; Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle } else { "exit $($p.ExitCode)" }
-  Get-Content C:\lab\o.txt, C:\lab\e.txt
-  Pop-Location
-  Get-OdbcDriver -Platform 64-bit | Format-Table Name, @{n='dll';e={$_.Attribute['Driver']}}
-  reg query 'HKLM\SOFTWARE\ODBC\ODBCINST.INI' /s | Select-String -Context 0,12 'Oracle'
-  foreach ($path in $env:PATH, "$dir;$env:PATH") {
-    $env:PATH = $path; $env:TNS_ADMIN = 'C:\lab'
-    Set-Content C:\lab\tnsnames.ora "IGLU_X =`n  (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = 127.0.0.1)(PORT = 1))`n    (CONNECT_DATA = (SERVICE_NAME = x)))"
-    $driver = (Get-OdbcDriver -Name 'Oracle*' -Platform 64-bit | Select-Object -First 1).Name
-    powershell -NoProfile -Command "`$c = New-Object System.Data.Odbc.OdbcConnection 'Driver={$driver};Dbq=IGLU_X;Uid=a;Pwd=b'; `$c.Open()"
+  Set-Content Cargo.toml "[package]`nname = ""x""`nversion = ""0.1.0""`nedition = ""2021""`n[dependencies]`nserde = ""1"""
+  Set-Content src\lib.rs ''
+  foreach ($c in '"cargo:token-from-stdout cmd /c type C:\\labcreds\\cargo"', '["cargo:token-from-stdout", "cmd", "/c", "type", "C:\\labcreds\\cargo"]', '["cargo:token-from-stdout", "cmd", "/c", "type C:\\labcreds\\cargo"]', '["cargo:token-from-stdout", "cmd", "/c", "echo %CD% & dir C:\\labcreds 1>&2"]', '["cargo:token-from-stdout", "C:\\Program Files\\Git\\usr\\bin\\cat.exe", "C:/labcreds/cargo"]', '["cargo:token-from-stdout", "C:\\Windows\\System32\\more.com", "C:\\labcreds\\cargo"]') {
+    "== $c"
+    Set-Content C:\Users\.cargo\config.toml "[source.crates-io]`nreplace-with = ""iglu""`n`n[registries.iglu]`nindex = ""sparse+http://127.0.0.1:9000/cargo/""`ncredential-provider = $c`n"
+    Remove-Item C:\labcreds\log.txt -ErrorAction SilentlyContinue
+    cargo fetch
+    Get-Content C:\labcreds\log.txt
   }
+  Stop-Process -Id $p.Id
 }
 Part 'VS Code' {
   curl.exe -sSL -o C:\lab\vscode.exe 'https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCodeSetup-x64-1.151.1.exe'
@@ -54,8 +47,8 @@ Part 'VS Code' {
   # A person who may have one of the two only.
   New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\VSCode | Out-Null
   Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\VSCode AllowedExtensions '{"charliermarsh.ruff":true}'
-  net user labuser Not-A-Real-Pass-1! /add
-  $cred = New-Object PSCredential 'labuser', (ConvertTo-SecureString 'Not-A-Real-Pass-1!' -AsPlainText -Force)
+  net user labuser Not-A-Real-1! /add
+  $cred = New-Object PSCredential 'labuser', (ConvertTo-SecureString 'Not-A-Real-1!' -AsPlainText -Force)
   icacls C:\lab /grant '*S-1-1-0:(OI)(CI)F' | Out-Null
   Start-Process "$code\Code.exe" -Credential $cred -LoadUserProfile -WorkingDirectory C:\lab -ArgumentList '--verbose', '--disable-gpu', '--no-sandbox' -RedirectStandardOutput C:\lab\code.txt -RedirectStandardError C:\lab\codeerr.txt
   Start-Sleep 60
@@ -63,4 +56,35 @@ Part 'VS Code' {
   Get-Content C:\Users\labuser\.vscode\extensions\extensions.json -ErrorAction SilentlyContinue
   Get-Content C:\lab\code.txt, C:\lab\codeerr.txt | Select-Object -Last 60
   Get-ChildItem C:\Users\labuser\AppData\Roaming\Code\logs -Recurse -Filter *.log | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName | Select-String -Pattern 'ext|error' | Select-Object -First 25 }
+}
+
+Part 'ttyd' {
+  curl.exe -sSL -o C:\lab\ttyd.exe https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.win32.exe
+  (Get-FileHash C:\lab\ttyd.exe).Hash
+  $p = Start-Process C:\lab\ttyd.exe -ArgumentList '--port', '8084', '--writable', '--cwd', 'C:\Users\Public', 'powershell.exe', '-NoLogo' -PassThru -RedirectStandardOutput C:\lab\t.txt -RedirectStandardError C:\lab\te.txt
+  Start-Sleep 3
+  Set-Content C:\lab\t.js @"
+const ws = new WebSocket('ws://127.0.0.1:8084/ws', ['tty']); ws.binaryType = 'arraybuffer'
+const say = (s) => ws.send(new TextEncoder().encode(s))
+ws.onopen = () => { say(JSON.stringify({ AuthToken: '', columns: 100, rows: 30 })); setTimeout(() => say('0echo (6*7); pwd; `$PSVersionTable.PSVersion.ToString(); whoami\r'), 4000); setTimeout(() => process.exit(0), 9000) }
+ws.onmessage = (m) => console.log(JSON.stringify(Buffer.from(m.data).toString()))
+ws.onerror = (e) => console.log('error', e.message)
+"@
+  node --version; node C:\lab\t.js
+  curl.exe -sS -o NUL -w '%{http_code} %{size_download}\n' http://127.0.0.1:8084/
+  Get-Process ttyd, powershell, conhost, OpenConsole -ErrorAction SilentlyContinue | Format-Table Name, Id
+  Start-Sleep 2
+  Get-Process powershell -ErrorAction SilentlyContinue | Format-Table Name, Id
+  Stop-Process -Id $p.Id
+  Get-Content C:\lab\t.txt, C:\lab\te.txt
+}
+Part 'OpenSSH' {
+  Get-ChildItem C:\Windows\System32\OpenSSH | Format-Table Name, Length
+  C:\Windows\System32\OpenSSH\ssh.exe -V
+  Get-Service sshd, ssh-agent -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType
+  Get-WindowsCapability -Online -Name 'OpenSSH*' | Format-Table Name, State
+}
+Part 'tools' {
+  Get-Command mise, uv, gitleaks, jq, pre-commit, ruff, prettier, pwsh -ErrorAction SilentlyContinue | Format-Table Name, Source
+  Get-ChildItem 'C:\Program Files\Git\usr\bin' -Filter *.exe | Select-Object -ExpandProperty Name | Out-String
 }
