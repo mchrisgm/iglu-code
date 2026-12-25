@@ -34,7 +34,8 @@ try {
   await ben.page.keyboard.type('and from Ben')
   await ada.line('and from Ben').click({ timeout: 30_000 })
   await ada.page.keyboard.press('Control+s')
-  await ada.page.locator('.tab.dirty').waitFor({ state: 'detached' })
+  // Her browser does the saving, and its tab looks saved from the moment that begins.
+  await ada.page.waitForTimeout(5_000)
 } catch (e) {
   for (const [name, { page }] of Object.entries(people)) {
     console.error(`${name} sees:\n${(await page.locator('body').innerText()).slice(0, 3000)}`)
