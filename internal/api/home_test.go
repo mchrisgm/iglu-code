@@ -254,3 +254,12 @@ func TestACompanyHasNoHome(t *testing.T) {
 		t.Errorf("setting home at a company = %d %s, want a refusal", rec.Code, rec.Body)
 	}
 }
+
+// There is nobody to ask, and the features have switches.
+func TestNothingIsRequestedAtHome(t *testing.T) {
+	s, _ := homeServer(t)
+	rec := atHome(s, http.MethodGet, "/api/me/access-requests/fields", "", nil, enter(t, s))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"fields":[]`) {
+		t.Errorf("what can be requested = %d %.200s, want nothing", rec.Code, rec.Body)
+	}
+}

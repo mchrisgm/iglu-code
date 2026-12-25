@@ -1750,6 +1750,8 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 	if err != nil {
 		return err
 	}
+	finder := search.New(pool)
+	finder.Home = cfg.home
 	app := api.New(api.Config{
 		Status:      statusNow,
 		StatusStore: statusStore,
@@ -1814,7 +1816,7 @@ func run(ctx context.Context, ring *platformlog.Ring, again func()) error {
 		Tickets:         tickets,
 		Problems:        reports.New(pool, api.Version()),
 		Learning:        tutorialProgress,
-		Search:          search.New(pool),
+		Search:          finder,
 		Pending:         invites,
 		Privacy:         privacySvc,
 		Directory:       directory,
