@@ -87,7 +87,7 @@ iglu-admin template build --flavour windows --windows-iso local:iso/windows-11-e
 | `--node-labels` | Keeps the igloos on nodes with that [label](cluster.md#placement). Windows Server is licensed by the cores of the nodes it runs on, so this can matter for your licences |
 
 The template gets Microsoft's updates, Git for Windows, VS Code, Edge, the ODBC drivers for SQL Server,
-PostgreSQL, MariaDB and SQLite, mise, and Iglu's agent and `iglu-data`. VS Code comes with [Iglu's extension](editor-integrations.md), Ruff and Prettier, and with
+PostgreSQL, MariaDB and SQLite, mise, the tools of the [checks at commit](#checks-at-commit), and Iglu's agent and `iglu-data`. VS Code comes with [Iglu's extension](editor-integrations.md), Ruff and Prettier, and with
 `--with python` also with those for Python and Jupyter. It installs them when somebody first opens it, and the firm's list of allowed extensions
 always includes them. Windows' own automatic updates are off in igloos, because
 [Iglu installs the security updates](operations.md) in its maintenance window. Every download is pinned to a
@@ -159,6 +159,14 @@ People pick [language versions](runtimes.md#in-windows-igloos) from the catalogu
 the builds for Windows first. Python and R from `--with python,r` are for igloos in which nobody picks a version.
 
 The [setup steps](repo-setup.md#in-windows-igloos) of a `.iglu.yml` run too. Both come with the template, so rebuild it before you publish the first build for Windows.
+
+### Checks at commit
+
+The firm's [code-quality checks](code-quality.md#in-windows-igloos) and [secret scanning](secret-scanning.md) run at each commit and push, whichever program starts Git,
+with the same profile and rules as in Linux igloos. The tools for them are part of every Windows template.
+
+A clone has the line ends of the repository, as in Linux (`core.autocrlf` is `input`), and not Windows' own. Prettier would otherwise report every file.
+A repository that needs others for some files, such as `.bat`, says so in its `.gitattributes`.
 
 ### Working together
 
@@ -241,7 +249,6 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
 
 - VS Code in the browser, JupyterLab and RStudio (programs in Windows take their place);
 - Docker;
-- [code-quality hooks](code-quality.md) and secret scanning at commit. Set both up as checks of the repository instead;
 - [graphics cards](gpu.md), and [team templates](team-templates.md).
 
 Their settings are hidden for Windows igloos and have no effect on them

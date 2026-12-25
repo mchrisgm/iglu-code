@@ -82,6 +82,20 @@ Editors read the same firm files:
 - JupyterLab (Python flavours): `jupyterlab-code-formatter` formats cells with ruff (fixes,
   then format) and the firm `ruff.toml`.
 
+### In Windows igloos
+
+Windows igloos run the same dispatcher, with the shell that Git for Windows brings, and the same versions of the
+tools (`deploy/packer/windows/setup.ps1`). They come with the template, so build it again for igloos you made
+before. Only the places differ:
+
+| What | Where |
+|---|---|
+| The dispatcher | `C:\Program Files\Iglu\hooks` |
+| The tools | `C:\Program Files\Iglu\tools`, last on the PATH |
+| The firm's files | `C:\ProgramData\Iglu\public\code-quality`, which the igloo's user can read and not change |
+
+VS Code on the desktop formats with the same files.
+
 ## Pull request checks
 
 Local hooks are advisory: `git commit --no-verify` skips them. The hard control is the same
@@ -105,7 +119,7 @@ changes and not on the whole history. Branch protection can then require the che
 Admin → Code quality → **Blocked commits** (`GET /api/admin/code-quality/report`, needs
 `igloos.read_all`) counts the commits the firm's checks stopped in enforce mode over the last
 12 weeks, per week and per group of the person committing. Iglu only receives counts: the
-dispatcher notes a timestamp in the igloo's `/var/spool/iglu-hooks/blocks`, and the agent
+dispatcher notes a timestamp in the igloo's `/var/spool/iglu-hooks/blocks` (`C:\ProgramData\Iglu\hooks` in Windows), and the agent
 reports the count per day. Warn-mode failures are not counted, and `--no-verify` commits
 never reach the hook.
 
