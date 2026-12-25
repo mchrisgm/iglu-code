@@ -133,7 +133,7 @@ func TestIgluOnProxmox(t *testing.T) {
 			return igloo.Status == status
 		})
 	}
-	var vmid string
+	var vmid, unguarded string
 	inside := func(t *testing.T, command string) string { // as the igloo's owner, in its terminal
 		t.Helper()
 		return pve.run(t, fmt.Sprintf("pct exec %s -- su - dev -c '%s'", vmid, command))
@@ -158,7 +158,8 @@ func TestIgluOnProxmox(t *testing.T) {
 		if !strings.Contains(igloo.Error, "the firewall of this igloo has no effect") {
 			t.Fatal("not because the cluster's firewall is off")
 		}
-		ada.api(http.MethodDelete, "/api/igloos/"+igloo.ID+"?confirm=unguarded", nil, nil)
+		unguarded = igloo.ID
+		ada.api(http.MethodDelete, "/api/igloos/"+unguarded+"?confirm=unguarded", nil, nil)
 		pve.run(t, "pvesh set /cluster/firewall/options --enable 1")
 
 		create("first")
@@ -228,9 +229,11 @@ func TestIgluOnProxmox(t *testing.T) {
 
 	step("deleted", func(t *testing.T) {
 		ada.api(http.MethodDelete, "/api/igloos/"+igloo.ID+"?confirm=first", nil, nil)
-		eventually(t, "the igloo is gone", 2*time.Minute, func() bool { return ada.status(http.MethodGet, "/api/igloos/"+igloo.ID, nil) == http.StatusNotFound })
-		if left := pve.run(t, "pct list"); strings.Contains(left, vmid) {
-			t.Errorf("the container is still there:\n%s", left)
+		eventually(t, "both igloos are gone", 2*time.Minute, func() bool {
+			return ada.status(http.MethodGet, "/api/igloos/"+igloo.ID, nil) == http.StatusNotFound && ada.status(http.MethodGet, "/api/igloos/"+unguarded, nil) == http.StatusNotFound
+		})
+		if left := pve.run(t, "pct list"); strings.Count(left, "\n") != 1 { // a heading and the template
+			t.Errorf("a container is still there:\n%s", left)
 		}
 	})
 }

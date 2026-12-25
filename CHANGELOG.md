@@ -1129,7 +1129,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Iglu works on a real Proxmox VE 9, which it had never been tried on: templates for containers are built, igloos made from them start, and backups are planned. **Run
   `scripts/create-proxmox-role.sh` again with the same arguments, then build your templates again.** The token may now see how large a node is, without which every igloo waited, and may make backup jobs, which it never could.
   For that it can also delete every backup on the backup storage, so **keep other guests' backups on another one**. `scripts/build-template.sh` puts templates in the pool `iglu`: set `POOL` if yours has another name.
-  Take the network card off a template that you keep: `pct set <number> --delete net0`, or `qm set` for a virtual machine. A login in a container igloo no longer waits 25 seconds. CI now takes an igloo through its life on a real Proxmox every night.
+  Take the network card off a template that you keep: `pct set <number> --delete net0`, or `qm set` for a virtual machine. A login in a container igloo no longer waits 25 seconds, and an igloo can be deleted right after it stopped. CI now takes an igloo through its life on a real Proxmox every night.
 - **Play** starts the recording of a Windows desktop again when its slider is at the end. It used to play the last fraction of a second and stop.
 - The igloo agent and `iglu-hostd` answer Iglu before they end to start their new version. Sometimes the connection broke first, and
   the update of a node that had worked was recorded as failed.

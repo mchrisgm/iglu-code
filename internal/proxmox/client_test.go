@@ -277,6 +277,26 @@ func TestATaskWithWarningsIsDone(t *testing.T) {
 	}
 }
 
+// An igloo that is deleted right after its stop is still listed as running.
+func TestAContainerThatIsOffNeedsNoStop(t *testing.T) {
+	says := `{"data":null,"message":"CT 20001 not running\n"}`
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, says)
+	})
+	stop := func() (string, error) { return c.Stop(context.Background(), "pve1", 20001) }
+	shutdown := func() (string, error) { return c.Shutdown(context.Background(), "pve1", 20001, time.Minute) }
+	for _, off := range []func() (string, error){stop, shutdown} {
+		if upid, err := off(); upid != "" || err != nil {
+			t.Errorf("a stop of a container that is off = %q, %v", upid, err)
+		}
+	}
+	says = `{"data":null,"message":"CT is locked (backup)\n"}`
+	if _, err := shutdown(); err == nil {
+		t.Error("a refused shutdown counts as done")
+	}
+}
+
 func TestAFailedTaskIsAnError(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"command 'lxc-start' failed: exit code 1"}}`)
