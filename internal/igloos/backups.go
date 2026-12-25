@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -138,6 +139,10 @@ func (s *Service) SyncBackupJobs(ctx context.Context) error {
 		}
 	}
 	have, err := s.pve.BackupJobs(ctx)
+	var refused *proxmox.Error
+	if storage == "" && errors.As(err, &refused) && refused.Kind == proxmox.Denied {
+		return nil // a token made without a backup storage may not see the jobs, and made none
+	}
 	if err != nil {
 		return err
 	}

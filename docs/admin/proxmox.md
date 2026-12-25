@@ -33,11 +33,15 @@ VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollbac
 VM.Backup VM.Migrate VM.Config.Cloudinit VM.GuestAgent.Audit Datastore.AllocateSpace
 Datastore.Audit SDN.Use`
 
-and it is granted on three paths only: the pool (`/pool/iglu`), the igloo storage
+and it is granted on three paths: the pool (`/pool/iglu`), the igloo storage
 (`/storage/<storage>`) and the igloo bridge (`/sdn/zones/localnetwork/<bridge>`). If
 igloos use an SDN VNet instead of a plain bridge, grant the role on
-`/sdn/zones/<zone>/<vnet>` instead. Iglu reads the cluster's resource list, which every
-token may read, and follows only the tasks it started itself.
+`/sdn/zones/<zone>/<vnet>` instead. Iglu follows only the tasks it started itself.
+
+A second role, `IgluNodes`, gives `Sys.Audit` on `/nodes`. Proxmox shows how large and how busy a node is
+only with it, and without that every igloo waits for a node whose size Iglu knows. It lets the
+token read the nodes and change nothing. That covers their disks, tasks and firewall rules, and the configuration of every guest on
+them, also outside the pool, without passwords and keys.
 
 `VM.Migrate` moves igloos off a node that is drained. `VM.Config.Cloudinit` and
 `VM.GuestAgent.Audit` are for virtual machines: the first gives them their address, the second
@@ -45,25 +49,24 @@ reads the address they really have. If you made the token before the script gran
 again with the same arguments. The token's secret stays as it is.
 
 For [igloo backups](backups.md), pass the backup storage as a fourth argument
-(`scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
-on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
-`/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs. The
+(`scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs`). A role `IgluBackupJobs` then gives `Sys.Audit` and
+`Sys.Modify` on `/` without propagation, which Proxmox checks to list and change the cluster's backup jobs. A role
+`IgluArchive` on that storage gives `Datastore.Allocate`, `Datastore.AllocateSpace` and `Datastore.Audit`. Proxmox asks
+for the first to make a job for the storage. It covers every backup there, other guests' too, so use a storage, or a namespace
+of a Proxmox Backup Server, for Iglu alone. It does not let the token change the storage's configuration. The
 script also makes the pool `iglu-drill` and grants the role on it: [restore
 drills](backups.md#restore-drills) restore into it, apart from the igloos. For another name, put
 `DRILL_POOL=<name>` in front and set `dr.drill_pool` to the same. If you made the token before this
 pool existed, run the script again with the same arguments.
 
-For [the archive](archive.md), pass its storage as a fifth argument. A role `IgluArchive`, on that storage
-only, gives `Datastore.Allocate`, `Datastore.AllocateSpace` and `Datastore.Audit`. Proxmox asks for the
-first of them to list, restore or delete a backup whose container is gone, and it covers every backup on
-the storage, so keep that one for archives. It does not let the token change the storage's
-configuration.
+For [the archive](archive.md), pass its storage as a fifth argument. It gets `IgluArchive` too, because Proxmox
+also asks for `Datastore.Allocate` to list, restore or delete a backup whose container is gone. Keep that storage for archives.
 
 For [full exports](exports.md#set-up-the-storage) of igloos, pass their storage as a sixth argument. It gets the
 same role, for the same reason, and must be a storage that holds nothing else.
 
 For [data sources](data-sources.md) that igloos reach directly, such as databases and
-network drives, run it with `IGLU_DATA=1` in front. A third role, `IgluDataSources`, gives
+network drives, run it with `IGLU_DATA=1` in front. A role `IgluDataSources` gives
 `Sys.Audit` and `Sys.Modify` on `/` without propagation: Proxmox checks those to read and
 change the cluster's IPSets, where Iglu keeps the addresses igloos may reach
 (`iglu_services`). They also cover the rest of the cluster firewall and the backup jobs, so
