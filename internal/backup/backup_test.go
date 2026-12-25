@@ -14,6 +14,7 @@ import (
 
 	"filippo.io/age"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -188,6 +189,46 @@ func TestAnOlderBackupIsBroughtUpToDate(t *testing.T) {
 	}
 	if got := text(t, back, "SELECT display_name FROM users WHERE display_name LIKE 'O%'"); got != "Old" {
 		t.Errorf("the user is %q", got)
+	}
+}
+
+// A database that was brought up to date often got its columns in the order in
+// which the releases had them, and not in that of the numbers.
+func TestColumnsMayStandInAnotherOrder(t *testing.T) {
+	all, err := store.Numbers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const first, before = 808, 702 // both give igloos a column, and they were released like this
+	order := slices.DeleteFunc(slices.Clone(all), func(n int64) bool { return n == first })
+	order = slices.Insert(order, slices.Index(order, before), first)
+	pool, err := store.Beside(t.Context(), database(t), order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	run(t, pool, `INSERT INTO users (id, display_name) VALUES ('00000000-0000-0000-0000-0000000000a1', 'Zoë')`,
+		`INSERT INTO igloos (owner_id, name, archived_at) VALUES ('00000000-0000-0000-0000-0000000000a1', 'first', '2026-01-02 03:04:05Z')`)
+	file, _ := written(t, pool)
+	back, err := restored(t, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const igloo = "SELECT name || ' ' || (archived_at AT TIME ZONE 'UTC')::date FROM igloos"
+	if got, want := text(t, back, igloo), text(t, pool, igloo); got != want {
+		t.Errorf("the igloo is %q, want %q", got, want)
+	}
+}
+
+// Another copy of the file helps against a damaged one only.
+func TestWhatPostgresRefusesTellsWhetherTheFileIsDamaged(t *testing.T) {
+	for code, damaged := range map[string]bool{"22P02": true, "23503": true, "53100": false, "57P01": false} { // a wrong value, a missing row, a full disk, a stop
+		if got := errors.Is(refused(&pgconn.PgError{Code: code}), ErrDamaged); got != damaged {
+			t.Errorf("%s: damaged %v, want %v", code, got, damaged)
+		}
+	}
+	if errors.Is(refused(io.ErrUnexpectedEOF), ErrDamaged) {
+		t.Error("a lost connection is taken for a damaged file")
 	}
 }
 

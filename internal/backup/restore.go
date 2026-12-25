@@ -13,6 +13,7 @@ import (
 
 	"filippo.io/age"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -119,6 +120,18 @@ func broken(err error) error {
 	return fmt.Errorf("%w: %w", ErrDamaged, err)
 }
 
+// refused is what Postgres said to the rows of the file. Only a wrong value
+// (class 22) or a broken rule (23) is about them: a full disk is not.
+func refused(err error) error {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && (strings.HasPrefix(pg.Code, "22") || strings.HasPrefix(pg.Code, "23")) {
+		return broken(err)
+	}
+	if err != nil {
+		return fmt.Errorf("backup: %w", err)
+	}
+	return nil
+}
+
 // whole reads the next file if it has that name, and returns nil otherwise.
 func (f *File) whole(name string) ([]byte, error) {
 	if f.next == nil || f.next.Name != name {
@@ -189,16 +202,16 @@ func (f *File) Restore(ctx context.Context, tx pgx.Tx) error {
 	}
 	for _, t := range f.Manifest.Tables {
 		i := slices.IndexFunc(here, func(h tableInfo) bool { return h.Name == t.Name })
-		if i < 0 || !here[i].logged || slices.Contains(passing, t.Name) || !slices.Equal(t.Columns, here[i].Columns) {
+		if i < 0 || !here[i].logged || slices.Contains(passing, t.Name) || !slices.Equal(slices.Sorted(slices.Values(t.Columns)), slices.Sorted(slices.Values(here[i].Columns))) {
 			return fmt.Errorf("%w: the table %q is not one of Iglu's", ErrDamaged, t.Name)
 		}
 		from := &table{f: f, folder: folder(t.Name)}
-		tag, err := tx.Conn().PgConn().CopyFrom(ctx, from, "COPY "+here[i].copied()+" FROM STDIN")
+		tag, err := tx.Conn().PgConn().CopyFrom(ctx, from, "COPY "+t.copied()+" FROM STDIN") // in the file's order
 		if from.failed != nil {
 			return from.failed
 		}
 		if err != nil {
-			return fmt.Errorf("%w: %s: %w", ErrDamaged, t.Name, err)
+			return fmt.Errorf("%s: %w", t.Name, refused(err))
 		}
 		if tag.RowsAffected() != t.Rows {
 			return fmt.Errorf("%w: %s has %d rows instead of %d", ErrDamaged, t.Name, tag.RowsAffected(), t.Rows)
@@ -207,10 +220,7 @@ func (f *File) Restore(ctx context.Context, tx pgx.Tx) error {
 	if err := f.end(); err != nil {
 		return err
 	}
-	if err := back(); err != nil {
-		return fmt.Errorf("%w: %w", ErrDamaged, err)
-	}
-	return nil
+	return refused(back())
 }
 
 // loosen empties the tables, and has them take rows in any order and without
