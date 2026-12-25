@@ -170,7 +170,7 @@ func prepare(state string) error {
 func equip(_ context.Context, srv *agent.Server, _ string, _ *agent.Callers) {
 	w := &agent.Windows{
 		Machine: agent.System{Program: srv.Update.Path}, Broker: srv.Broker,
-		Public: agentapi.WindowsPublic, Home: agentapi.WindowsHome, State: srv.Dir,
+		Public: agentapi.WindowsPublic, Run: agentapi.WindowsRun, Home: agentapi.WindowsHome, State: srv.Dir,
 		Desktop: net.JoinHostPort("127.0.0.1", "3389"),
 	}
 	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()

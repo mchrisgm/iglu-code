@@ -14795,7 +14795,7 @@ type PersonalDataExport struct {
 type PersonalSecret struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// Delivery An environment variable, or a file at /run/iglu/personal/<name>.
+	// Delivery An environment variable, or a file at /run/iglu/personal/<name>, in a Windows igloo at C:\ProgramData\Iglu\run\personal\<name>.
 	Delivery    PersonalSecretDelivery `json:"delivery"`
 	Description string                 `json:"description"`
 	ExpiresAt   *time.Time             `json:"expires_at"`
@@ -14804,17 +14804,17 @@ type PersonalSecret struct {
 	// IglooIds The igloos that get it; null for all the person's igloos.
 	IglooIds *[]openapi_types.UUID `json:"igloo_ids"`
 
-	// Name The variable, or the file's name under /run/iglu/personal.
+	// Name The variable, or the file's name under /run/iglu/personal, in a Windows igloo under C:\ProgramData\Iglu\run\personal.
 	Name      string    `json:"name"`
 	RotatedAt time.Time `json:"rotated_at"`
 }
 
-// PersonalSecretDelivery An environment variable, or a file at /run/iglu/personal/<name>.
+// PersonalSecretDelivery An environment variable, or a file at /run/iglu/personal/<name>, in a Windows igloo at C:\ProgramData\Iglu\run\personal\<name>.
 type PersonalSecretDelivery string
 
 // PersonalSecretDraft defines model for PersonalSecretDraft.
 type PersonalSecretDraft struct {
-	// Delivery An environment variable, or a file at /run/iglu/personal/<name>.
+	// Delivery An environment variable, or a file at /run/iglu/personal/<name>, in a Windows igloo at C:\ProgramData\Iglu\run\personal\<name>.
 	Delivery    PersonalSecretDelivery `json:"delivery"`
 	Description *string                `json:"description,omitempty"`
 	ExpiresAt   *time.Time             `json:"expires_at"`

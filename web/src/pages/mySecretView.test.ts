@@ -53,7 +53,10 @@ describe('scopeText and deliveryText', () => {
     expect(scopeText({ ...secret, igloo_ids: ['gone'] }, igloos)).toBe('No igloos you still have')
   })
   it('says where it lands', () => {
-    expect(deliveryText(secret)).toBe('File at /run/iglu/personal/OPENAI_KEY')
-    expect(deliveryText({ ...secret, delivery: 'env' })).toBe('Environment variable $OPENAI_KEY')
+    const [linux, windows] = [{ workspace_kind: 'lxc' }, { workspace_kind: 'vm_windows' }]
+    expect(deliveryText(secret, [])).toBe('File at /run/iglu/personal/OPENAI_KEY')
+    expect(deliveryText(secret, [windows])).toBe('File at C:\\ProgramData\\Iglu\\run\\personal\\OPENAI_KEY')
+    expect(deliveryText(secret, [linux, windows])).toBe('File at /run/iglu/personal/OPENAI_KEY, or C:\\ProgramData\\Iglu\\run\\personal\\OPENAI_KEY in a Windows igloo')
+    expect(deliveryText({ ...secret, delivery: 'env' }, [])).toBe('Environment variable $OPENAI_KEY')
   })
 })

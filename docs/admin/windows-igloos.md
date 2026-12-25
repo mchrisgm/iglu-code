@@ -162,6 +162,13 @@ People attach sources as in a Linux igloo:
   Windows igloo with a service account.
 - **APIs and object storage** work through `iglu-data`, as [everywhere](data-sources.md).
 
+### Secrets
+
+What Iglu gives an igloo are variables of the desktop's session, which Windows keeps in memory, and files in
+`C:\ProgramData\Iglu\run`. Windows encrypts those files with a key that needs the desktop's password. Iglu makes a new
+password at each start and stores it nowhere in the igloo, so save points, backups and the disk itself hold nothing that can be read.
+Somebody with [administrator rights](#administrator-rights) in the igloo can still get at them while it runs.
+
 ## Recording
 
 A Windows desktop has no command line that Iglu could log, so it records the screen. That is what
@@ -188,13 +195,12 @@ depends on how much moves on the screen, so watch the folder's volume in the fir
 - the catalogue of [language versions](runtimes.md) and a repository's own setup steps
   ([repo-setup.md](repo-setup.md));
 - [code-quality hooks](code-quality.md) and secret scanning at commit. Set both up as checks of the repository instead;
-- [secrets](secrets.md) as files. Those that are environment variables work;
 - [graphics cards](gpu.md), and [team templates](team-templates.md).
 
 Their settings are hidden for Windows igloos and have no effect on them
 ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The firm's list of allowed VS Code extensions
-does apply, and so do [locked package settings](packages.md#in-windows-igloos). The
-[live console](live-console.md) reads the agent's log. What holds for [virtual machine igloos](vm-igloos.md#what-else-is-different) holds here too.
+does apply, and so do [secrets](secrets.md), as variables and as files, and [package settings](packages.md#in-windows-igloos) with their
+sign-ins and locks. The [live console](live-console.md) reads the agent's log. What holds for [virtual machine igloos](vm-igloos.md#what-else-is-different) holds here too.
 
 ## When something is wrong
 

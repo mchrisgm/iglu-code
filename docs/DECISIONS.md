@@ -12850,3 +12850,14 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **NuGet reads `Program Files (x86)\NuGet\Config` for the whole machine**, so its file goes there. Iglu had written one that nothing read.
 - **The agent's log is its log file**, since a service in Windows has no journal. It starts again when the agent does and the file is over 10 MB, and what came before is not read. **Rejected: Windows' event log**, which would need a
   source of its own, and another format to read. Other programs of Windows keep their logs in the Event Viewer.
+
+## D-1011: Secrets as files in Windows igloos (§9.3, §12.10, §12.18)
+
+- **Windows' own Encrypting File System (EFS) stands in for tmpfs**, which Windows lacks. The files are in `C:\ProgramData\Iglu\run`, readable by the igloo's user alone. Their key is locked with the user's password, which Iglu changes at each
+  start and never writes to the igloo's disk, so neither a save point nor a backup opens them. On a real Windows Server 2025 the disk held no readable text and the system's own account was refused. Files are made encrypted and checked before anything is written to them.
+  **Rejected:** a RAM disk, which needs a driver from a third party in the kernel; Credential Manager, which programs do not read as files; and plain files that the agent removes at the end, which are on every save point made in between.
+- **A new password comes with a new key**, made by Windows' `cipher /k`, because Windows cannot always open an old key once the password was set by somebody else. The files are written anew each time. Desktops that are open go on reading them.
+- **The paging file is encrypted**, since what programs hold in memory may pass through it. It is a switch of Windows, set in the template.
+- **Registry sign-ins use the same files, names and content as on Linux**, so what an admin sees in a profile's preview is true for both. Tools find them by the variables they document (`NETRC`, `NPM_CONFIG_USERCONFIG`), by a link for NuGet, and by `MAVEN_ARGS=-gs …` for
+  Maven, because where Maven keeps its own settings depends on who installed it. Cargo reads `config.toml` in every folder above a project, so its file is in `C:\Users`, where only administrators write.
+- **Maven, cargo, go and R are locked too**, now that their registries arrive.
