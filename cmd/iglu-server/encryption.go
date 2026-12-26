@@ -20,14 +20,14 @@ import (
 // checkEncryption makes the encryption-at-rest service (spec §18), and
 // refuses to start where encrypted storage is required and something Iglu
 // keeps was not found so in the last 7 days (spec §31).
-func checkEncryption(ctx context.Context, cfg config, pool *pgxpool.Pool, decode atrest.Decode, log *audit.Log) (*atrest.Service, error) {
+func checkEncryption(ctx context.Context, cfg config, getenv func(string) string, pool *pgxpool.Pool, decode atrest.Decode, log *audit.Log) (*atrest.Service, error) {
 	s := atrest.New(pool, decode)
 	s.Hosts, s.Audit = cfg.hosts, log
 	inUse, err := stagingDir(cfg.mock, decode)
 	if err != nil {
 		return nil, err
 	}
-	s.Folders = func(decode atrest.Decode) ([]atrest.Folder, error) { return ownFolders(cfg, decode, os.Getenv, inUse) }
+	s.Folders = func(decode atrest.Decode) ([]atrest.Folder, error) { return ownFolders(cfg, decode, getenv, inUse) }
 	if cfg.mock {
 		s.Storage = proxmox.FakeStorage
 		return s, nil

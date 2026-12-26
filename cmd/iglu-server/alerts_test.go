@@ -80,7 +80,7 @@ func TestLoadConfigChecksSecretsAndTheGeoIPFile(t *testing.T) {
 		{"another kind of file", "GEOIP_DATABASE_FILE", junk, true},
 	} {
 		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", tc.key: tc.value}
-		if _, problems := loadConfig(func(k string) string { return env[k] }); (len(problems) > 0) != tc.problem || tc.problem && !strings.Contains(problems[0], tc.key) {
+		if _, problems := loadConfig(false, func(k string) string { return env[k] }); (len(problems) > 0) != tc.problem || tc.problem && !strings.Contains(problems[0], tc.key) {
 			t.Errorf("%s: problems %q", tc.name, problems)
 		}
 	}

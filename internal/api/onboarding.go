@@ -185,7 +185,7 @@ func (s *Server) GetHelp(ctx context.Context, req GetHelpRequestObject) (GetHelp
 	if _, ok := currentSession(ctx); !ok {
 		return GetHelp401JSONResponse{unauthenticated}, nil
 	}
-	sections := learning.Help()
+	sections := learning.HelpOf(s.home != nil)
 	out := Help{Sections: make([]HelpSection, 0, len(sections))}
 	for _, sec := range sections {
 		out.Sections = append(out.Sections, HelpSection{Id: sec.ID, Title: sec.Title, Body: sec.Body})

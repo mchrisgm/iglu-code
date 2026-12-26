@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { getJSON, sendJSON, type CliToken } from '../api/client'
 import { Button, ErrorState, Skeleton, Time } from '../components'
-import { AssistantCalls } from './AssistantCalls'
 import { machineName } from './deviceView'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
@@ -42,13 +41,13 @@ export function CommandLine() {
 
   // The Shell sends a signed-out person to sign in.
   if (list.status === 'error' && list.error.status === 401) return null
-  const tokens = list.status === 'ready' ? list.data.tokens.filter((t) => !ended.includes(t.id)) : []
+  const tokens = list.status === 'ready' ? list.data.tokens.filter((t) => t.kind === 'command' && !ended.includes(t.id)) : []
   return (
     <section aria-labelledby="command-line-heading" data-tour="profile-command-line">
       <h2 id="command-line-heading">Command line</h2>
       <p className="page__hint">
         Computers signed in with the iglu command, which opens your igloos’ ports and sites on your own machine. To add one,{' '}
-        <a href={download}>download the command</a>, run <code>iglu login {location.origin}</code> there and <Link to="/device">enter its code</Link>.
+        <a href={download}>download the command</a>, run <code>iglu login {location.origin}</code> there and <Link to="/device">enter its code</Link>. With <code>iglu login --mcp</code>, AI assistants on that computer can use Iglu through the command.
       </p>
       {outcome && (
         <p className={outcome.tone === 'ok' ? 'notice' : 'notice notice--error'} role={outcome.tone === 'ok' ? 'status' : 'alert'} tabIndex={-1} ref={result}>
@@ -89,7 +88,6 @@ export function CommandLine() {
           ))}
         </ul>
       )}
-      <AssistantCalls />
     </section>
   )
 }

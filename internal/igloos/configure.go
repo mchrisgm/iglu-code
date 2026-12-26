@@ -101,6 +101,12 @@ type Agent interface {
 	CancelJob(ctx context.Context, run string) error
 	FreezeJobs(ctx context.Context) error
 	JobLog(ctx context.Context, run string) ([]byte, error)
+	// StartCommand, CommandState, StopCommand and ChangeFile are for an
+	// assistant that works as the igloo's owner (extension spec §53).
+	StartCommand(ctx context.Context, j agentapi.JobStart) error
+	CommandState(ctx context.Context, id string, from int64) (agentapi.CommandState, error)
+	StopCommand(ctx context.Context, id string) error
+	ChangeFile(ctx context.Context, c agentapi.FileChange) (agentapi.FileChanged, error)
 	// Sanitise takes what is personal out of a copy of an igloo, to make a
 	// team template of it (spec §12.16).
 	Sanitise(ctx context.Context, req agentapi.SanitiseRequest) (agentapi.SanitiseReport, error)

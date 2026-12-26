@@ -52,50 +52,14 @@ on Linux.
 
 ## Iglu for AI assistants
 
-`iglu mcp` lets an AI assistant on a person's own computer work with their Iglu account. It
-speaks the [Model Context Protocol](https://modelcontextprotocol.io) with the assistant, which
-starts it. How people set it up is in the
-[user guide](../user-guide.md#your-ai-assistant).
+`iglu mcp` offers Iglu to an AI assistant on the person's own computer, one that starts a program
+instead of opening an address. A person allows it with `iglu login --mcp`, which adds two lines to
+what they approve in the browser. A computer signed in without it is refused, and signing the
+computer out ends the assistant's access at once.
 
-Whatever the tools return goes to the AI service that assistant uses: names, descriptions and
-statuses of igloos, sites, jobs and data sources, and what a person searches for. Decide whether
-that service may have it before you turn this on.
-
-| Policy field | What it opens |
-|---|---|
-| **Iglu for AI tools on laptops** (`ai.mcp`), `read` | `list_igloos`, `igloo_status`, `list_sites`, `list_jobs`, `list_data_sources`, `my_quota`, `search` and `list_tutorials` |
-| The same field, `actions` | Also `start_igloo`, `finish_igloo`, `run_job` and `request_access` |
-| **Job logs for AI tools** (`ai.mcp_logs`) | Also `job_log_tail`: the last 200 lines of one job run, with passwords and tokens masked. A log can hold anything a job prints, so this is separate |
-
-Both are off by default. A change of policy counts from the next call.
-
-What the tools do is limited in these ways:
-
-- A tool does what the person's own page in Iglu would let them do, under the same policies and
-  information barriers. It never uses their admin roles.
-- An action takes two calls. The first changes nothing and says what would happen, for example
-  which repositories have commits that were not pushed. The second one needs the token of that
-  preview, which works once, for 10 minutes, and only while the preview is still true.
-- No tool returns a file, a file's name, a secret, a download, or data from a data source, and
-  none runs a command in an igloo. Other people's names and a job's command and parameters are
-  left out.
-- `job_log_tail` is refused in an igloo whose file downloads are off or need approval.
-- Each person's assistants may call the tools 60 times a minute (`ai.mcp_calls_per_minute`). The
-  limit is counted on each Iglu server.
-
-An assistant can be talked into things by text it reads, such as an igloo's description that
-someone else wrote. Iglu tells it to treat that text as data and to ask before it confirms, and
-an assistant can ignore both. What holds is the list above: the worst it can do is what the four
-actions do, to that person's own igloos and requests.
-
-A person allows it with `iglu login --mcp`, which adds a line to what they approve in the
-browser. A computer signed in without it is refused. Signing the computer out under **Profile →
-Command line** ends the assistant's access at once, and the same page lists its calls of the last
-30 days.
-
-Every call is in the audit log as `mcp.call`, with the tool, its arguments with secrets masked,
-and the result. What an action then does, such as `igloo.finish`, is recorded as always, with
-`client` set to `mcp`.
+It has the tools of Iglu's own address for assistants, without the person's admin roles. Whether an
+assistant gets in at all, what it may do and what is recorded is in
+[Iglu for AI assistants](mcp.md).
 
 ## See and close tunnels
 

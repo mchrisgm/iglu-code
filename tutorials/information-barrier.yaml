@@ -4,7 +4,7 @@ title: Set up an information barrier and approve a wall crossing
 summary: Keep two sides apart, and let someone cross when it's justified.
 audience: [compliance]
 duration_min: 6
-requires: "'barriers.manage' in permissions"
+requires: "!home && 'barriers.manage' in permissions"
 steps:
   - title: New barrier
     target: barriers-new

@@ -21,7 +21,7 @@ $driver = (Get-WindowsDriver -Online | Where-Object ProviderName -eq NVIDIA | Se
 # "dpkg" is the list of installed programs, whatever installed them.
 Write-Json manifest.json @{ apps = @('desktop', 'terminal'); agent = "$agent"; 'gpu-driver' = "$driver"; dpkg = $has.programs; pip = $has.pip }
 
-curl.exe --fail --silent --show-error --location --retry 3 --output "$work\trivy.zip" "https://github.com/aquasecurity/trivy/releases/download/v$version/trivy_${version}_windows-64bit.zip"
+curl.exe --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$work\trivy.zip" "https://github.com/aquasecurity/trivy/releases/download/v$version/trivy_${version}_windows-64bit.zip"
 if ($LASTEXITCODE -or (Get-FileHash -Algorithm SHA256 "$work\trivy.zip").Hash -ne $sha256) { throw 'Trivy does not match its pinned SHA-256' }
 Expand-Archive -Force "$work\trivy.zip" "$work\trivy"
 function Invoke-Trivy {

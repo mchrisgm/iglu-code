@@ -40,6 +40,15 @@ pg_basebackup -d "$PGBACKUP_URL" -D "/mnt/pg-base/$(date +%F)" -Ft -z -X stream
 The role in `PGBACKUP_URL` needs `REPLICATION`. Keep the archive back to your oldest base
 backup, and encrypt both where they are stored.
 
+### All of Iglu in one file
+
+`iglu-admin backup FILE` writes the database, `IGLU_ENC_KEYS` and the values that only the environment has,
+such as client secrets, into one file. A passphrase, which it reads from stdin, encrypts it. A
+new installation takes that file in the browser, on its first page
+([Restore from a backup](home.md#restore-from-a-backup)). It suits a move to another server, or a copy
+before a risky change. It holds one moment, so it does not replace the archive above, and none of the folders in the
+table is in it. Whoever has the file and the passphrase has every secret of Iglu.
+
 ### Restore
 
 1. Stop every `iglu-server`.
@@ -141,7 +150,7 @@ each and where. The [key register](../../README.md#key-register) has every other
 
 | Key | What is lost without it | Keep |
 |---|---|---|
-| `IGLU_ENC_KEYS` ([Encryption keys](encryption-keys.md)) | Every sealed secret: sign-ins, the internal CA key, agent tokens | The firm's vault, with every key still listed |
+| `IGLU_ENC_KEYS`, or the file `/var/lib/iglu/enc-keys` after a first start in the browser ([Encryption keys](encryption-keys.md)) | Every sealed secret: sign-ins, the internal CA key, agent tokens | The firm's vault, with every key still listed |
 | Configuration and forensic signing key ([Configuration export](config-export.md#the-signing-key)) | New bundles are signed by a new key | In the secrets store if `configio.signing_key_ref` is set; otherwise sealed in the database, so covered by both rows above |
 | Backup encryption key ([Encryption keys](encryption-keys.md#the-backup-encryption-key)) | Every igloo backup | The firm's vault and an offline copy |
 | Disk keys of ZFS and LUKS ([Encryption at rest](storage-encryption.md#where-the-key-is)) | Everything on those disks | The firm's vault |

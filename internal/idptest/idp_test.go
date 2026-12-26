@@ -516,6 +516,9 @@ func TestIgluWithAuthentikAndOpenBao(t *testing.T) {
 			"property_mappings":       []string{idp.find("propertymappings/provider/scim/?managed=goauthentik.io/providers/scim/user")},
 			"property_mappings_group": []string{idp.find("propertymappings/provider/scim/?managed=goauthentik.io/providers/scim/group")}}, &made)
 		idp.call(http.MethodPatch, "core/applications/iglu/", object{"backchannel_providers": []int{made.Pk}}, nil)
+		// authentik syncs when a provider is saved, and only one that an application has: the
+		// sync of the line that made it finds none when it is quick. The next would be in an hour.
+		idp.call(http.MethodPatch, fmt.Sprintf("providers/scim/%d/", made.Pk), object{"name": "Iglu people"}, nil)
 		took := eventually(t, "the directory arrives", 2*time.Minute, func() bool {
 			var people, members int
 			if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM scim_people WHERE subject IS NOT NULL AND active), (SELECT count(*) FROM scim_group_members)`).Scan(&people, &members); err != nil {

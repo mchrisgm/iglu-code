@@ -2,6 +2,7 @@ import { FirstDayPreview } from './FirstDay'
 import { Fragment, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
+import { copyText } from '../clipboard'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { scopeText } from './assignmentView'
 import { ScopeGroups } from './GiveRole'
@@ -188,7 +189,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
   }
   const message = invite?.invite_message ?? ''
   const copy = () => {
-    navigator.clipboard.writeText(message).then(
+    copyText(message).then(
       () => setNotice('Invite message copied.'),
       () => setNotice('Unable to copy. Select the message below and copy it yourself.'),
     )

@@ -64,9 +64,11 @@ test('an admin reads how much each igloo used each AI provider', async ({ page }
   const totals = page.getByRole('list', { name: 'Usage by provider' })
   await expect(totals).toContainText('Firm AI gateway')
   await expect(totals).toContainText('1 igloo')
-  await expect(page.getByRole('list', { name: 'Usage by igloo and day' }).getByRole('listitem')).toHaveCount(14)
+  const days = page.getByRole('list', { name: 'Usage by igloo and day' }).getByRole('listitem')
+  await expect(days).toHaveCount(14)
   await page.getByLabel('Period').selectOption('7')
-  await expect(page.getByRole('list', { name: 'Usage by igloo and day' }).getByRole('listitem')).toHaveCount(7)
+  // Six when midnight UTC has passed since the mock was seeded: the new day has no traffic.
+  await expect(async () => expect([6, 7]).toContain(await days.count())).toPass({ timeout: 5000 })
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)

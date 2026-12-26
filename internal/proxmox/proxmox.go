@@ -54,6 +54,9 @@ type API interface {
 	// Resize grows a guest's disk (rootfs, mpN or scsi0) to size, such as "20G".
 	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
 	Start(ctx context.Context, node string, vmid int) (string, error)
+	// Running tells whether a guest runs now. Resources may be ten seconds
+	// behind, so whoever acts on a guest being off asks this.
+	Running(ctx context.Context, node string, vmid int) (bool, error)
 	// Shutdown asks the guest to shut down, and stops it after timeout. For a
 	// container that is off already it starts no task, and neither does Stop.
 	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
@@ -328,6 +331,9 @@ type Config struct {
 	// CAFile, if set, is a PEM bundle trusted for Proxmox's certificate
 	// instead of the system roots.
 	CAFile string
+	// CA is the same as text, for the certificate that the first start trusted
+	// (home spec §45.3). CAFile wins.
+	CA string
 }
 
 const (
@@ -344,6 +350,7 @@ type Client struct {
 	base string
 	auth string
 	http *http.Client
+	tls  *tls.Config
 	// backoff is the wait before the second try, doubled before the third;
 	// poll is the wait between task status checks; outage is maxOutage. Tests
 	// shorten them.
@@ -366,11 +373,13 @@ func New(cfg Config) (*Client, error) {
 	if !cfg.VerifyTLS {
 		tlsConfig.InsecureSkipVerify = true //nolint:gosec // the admin turned off cluster.pve_verify_tls, a four-eyes setting (D-117)
 	}
+	pem := []byte(cfg.CA)
 	if cfg.CAFile != "" {
-		pem, err := os.ReadFile(cfg.CAFile)
-		if err != nil {
+		if pem, err = os.ReadFile(cfg.CAFile); err != nil {
 			return nil, fmt.Errorf("proxmox: reading the CA bundle: %w", err)
 		}
+	}
+	if cfg.CAFile != "" || cfg.CA != "" {
 		roots := x509.NewCertPool()
 		if !roots.AppendCertsFromPEM(pem) {
 			return nil, errors.New("proxmox: the CA bundle holds no PEM certificate")
@@ -382,6 +391,7 @@ func New(cfg Config) (*Client, error) {
 	return &Client{
 		base:    strings.TrimRight(u.String(), "/") + "/api2/json",
 		auth:    "PVEAPIToken=" + cfg.TokenID + "=" + cfg.Secret,
+		tls:     tlsConfig,
 		http:    &http.Client{Timeout: callTimeout, Transport: metrics.Transport{Next: transport, System: metrics.To(metrics.Proxmox)}},
 		backoff: 500 * time.Millisecond,
 		poll:    time.Second,
@@ -546,6 +556,13 @@ func (c *Client) Resize(ctx context.Context, node string, vmid int, disk, size s
 // Start implements API.
 func (c *Client) Start(ctx context.Context, node string, vmid int) (string, error) {
 	return c.guestTask(ctx, http.MethodPost, node, vmid, "/status/start", nil)
+}
+
+// Running implements API.
+func (c *Client) Running(ctx context.Context, node string, vmid int) (bool, error) {
+	var st struct{ Status string }
+	err := c.guest(ctx, http.MethodGet, node, vmid, "/status/current", nil, &st)
+	return st.Status == "running", err
 }
 
 // Shutdown implements API.
@@ -713,9 +730,8 @@ func (c *Client) settle(ctx context.Context, upid string) error {
 // state, has left node (a migration requested from it).
 func (c *Client) settled(ctx context.Context, node string, vmid int, want string) (bool, error) {
 	if want != "" {
-		var st struct{ Status string }
-		err := c.guest(ctx, http.MethodGet, node, vmid, "/status/current", nil, &st)
-		return st.Status == want, err
+		running, err := c.Running(ctx, node, vmid)
+		return err == nil && running == (want == "running"), err
 	}
 	guests, err := c.Resources(ctx, "vm")
 	for _, g := range guests {

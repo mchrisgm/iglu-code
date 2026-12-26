@@ -29,6 +29,8 @@ const (
 	defaultState     = "/var/lib/iglu"
 )
 
+var ownElsewhere []string // the agent's folder has it all
+
 // logTo is where the agent logs: journald keeps stdout.
 func logTo() io.Writer { return os.Stdout }
 
@@ -68,6 +70,7 @@ func equip(ctx context.Context, srv *agent.Server, iglu string, callers *agent.C
 	srv.Dev, srv.StopDev = agent.AsDev, agent.StopDev
 	srv.Jobs = agent.DefaultJobs(iglu, state, client(30*time.Second))
 	srv.Commands = agent.DefaultCommands(iglu, state, client(30*time.Second))
+	srv.Assisted = agent.DefaultAssisted(state, srv.Commands, nil)
 	srv.Runtimes = agent.DefaultRuntimes(iglu, state, client(0))
 	srv.Files = agent.DefaultFiles(func(unit string) error {
 		return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu
@@ -78,6 +81,7 @@ func equip(ctx context.Context, srv *agent.Server, iglu string, callers *agent.C
 func resume(ctx context.Context, srv *agent.Server) {
 	srv.Sites.Restore(ctx)
 	srv.Jobs.Restore(ctx)
+	srv.Assisted.Restore(ctx)
 	if err := srv.Commands.Listen(ctx); err != nil {
 		slog.Error("typed commands cannot be recorded", "error", err.Error())
 	}

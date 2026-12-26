@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ApiError, getJSON, postJSON, sendJSON, type Me } from '../api/client'
+import { ApiError, getJSON, newKey, postJSON, sendJSON, type Me } from '../api/client'
+import { copyText } from '../clipboard'
 import { Dialog, Icon } from '../components'
 import { AskForData } from './AskForData'
 import type { MySource } from './iglooDataView'
@@ -55,7 +56,7 @@ export function Palette({ me }: { me: Me }) {
       case 'new-igloo':
         return navigate('/', { state: { newIgloo: true, repo: a.repo } })
       case 'copy':
-        return navigator.clipboard.writeText(a.text).then(
+        return copyText(a.text).then(
           () => setSaid(`Copied ${a.text}.`),
           () => setSaid('Couldn’t copy the name.'),
         )
@@ -116,7 +117,7 @@ async function finishAll(): Promise<string> {
     if (running.length === 0) return 'None of your igloos is running.'
     const left: string[] = []
     for (const i of running) {
-      await sendJSON('POST', `/api/igloos/${i.id}/finish`, {}, { 'Idempotency-Key': crypto.randomUUID() }).catch(() => left.push(i.name))
+      await sendJSON('POST', `/api/igloos/${i.id}/finish`, {}, { 'Idempotency-Key': newKey() }).catch(() => left.push(i.name))
     }
     const done = running.length - left.length
     return `Finishing ${done} of ${running.length}.${left.length ? ` Finish ${left.join(', ')} from its card: it needs a decision first.` : ''}`

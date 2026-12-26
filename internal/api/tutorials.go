@@ -180,6 +180,7 @@ func (s *Server) learningFacts(ctx context.Context, session identity.Session) (l
 		return learning.Facts{}, err
 	}
 	f := factsOf(ents)
+	f.Home = s.home != nil
 	if s.roles != nil {
 		held, err := s.roles.Effective(ctx, userID, session.Admin())
 		if err != nil {

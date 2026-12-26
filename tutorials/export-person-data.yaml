@@ -4,7 +4,7 @@ title: Export a person's data
 summary: Gather what Iglu holds about one person.
 audience: [privacy_officer, compliance]
 duration_min: 4
-requires: "'privacy.manage' in permissions"
+requires: "!home && 'privacy.manage' in permissions"
 steps:
   - title: Find the person
     target: users-search

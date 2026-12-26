@@ -212,16 +212,17 @@ test('an AI assistant lists igloos and finishes one after a preview, and the pro
     return r
   }
   const section = page.locator('[data-tour="profile-command-line"]')
-  const shot = async (name: string, size: string) => {
-    if (process.env.IGLU_SCREENSHOTS === '1') await page.locator(name === 'device-assistant' ? 'main' : '[data-tour="profile-command-line"]').screenshot({ path: `../docs/screenshots/${name}-${size}.png` })
-  }
-  const checked = async (name: string) => {
+  const calls = page.locator('[data-tour="profile-assistants"]')
+  const checked = async (name?: string) => {
+    const shot = async (size: string) => {
+      if (name && process.env.IGLU_SCREENSHOTS === '1') await page.locator('main').screenshot({ path: `../docs/screenshots/${name}-${size}.png` })
+    }
     await settled(page)
     expect((await scan(page)).violations).toEqual([])
-    await shot(name, 'desktop')
+    await shot('desktop')
     await page.setViewportSize({ width: 360, height: 740 })
     expect(await overflow(page)).toBe(0)
-    await shot(name, 'phone-360')
+    await shot('phone-360')
     await page.setViewportSize({ width: 1280, height: 800 })
   }
   try {
@@ -232,7 +233,7 @@ test('an AI assistant lists igloos and finishes one after a preview, and the pro
     const login = start('login', '--mcp', '--no-browser', 'http://localhost:8787')
     await expect.poll(login.said).toMatch(/[A-Z]{4}-[A-Z]{4}/)
     await page.goto(`/device?code=${login.said().match(/[A-Z]{4}-[A-Z]{4}/)?.[0]}`)
-    await expect(page.getByRole('list', { name: 'It will be able to' })).toContainText('Let AI assistants on that computer use Iglu as you')
+    await expect(page.getByRole('list', { name: 'It will be able to' })).toContainText('Let those assistants make, change and delete igloos')
     await checked('device-assistant')
     await page.getByRole('button', { name: 'Approve sign-in' }).click()
     expect(await login.ended, login.said()).toBe(0)
@@ -255,8 +256,7 @@ test('an AI assistant lists igloos and finishes one after a preview, and the pro
     expect(hello.serverInfo.name).toBe('iglu')
     mcp.tell(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }))
     const { tools } = await ask('tools/list')
-    expect(tools.map((t) => t.name)).toContain('finish_igloo')
-    expect(tools).toHaveLength(13)
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['finish_igloo', 'create_igloo', 'run_command']))
     expect((await use('list_igloos')).text).toContain('mcp-test')
 
     // The first call changes nothing, and the second one does what the preview said.
@@ -269,9 +269,9 @@ test('an AI assistant lists igloos and finishes one after a preview, and the pro
     expect(await use('igloo_status', { igloo: 'someone-elses' })).toMatchObject({ isError: true })
 
     await page.goto('/profile')
-    await expect(section.getByRole('listitem').filter({ hasText: 'Finish igloo' }).filter({ hasText: 'Done' }).first()).toContainText('igloo: mcp-test')
-    await expect(section.getByText('Refused: not found').first()).toBeVisible()
-    await checked('profile-assistants')
+    await expect(calls.getByRole('listitem').filter({ hasText: 'Finish igloo' }).filter({ hasText: 'Done' }).first()).toContainText('igloo: mcp-test')
+    await expect(calls.getByText('Refused: not found').first()).toBeVisible()
+    await checked()
 
     // Signing the computer out ends the assistant's access at once.
     await section.getByRole('button', { name: /^Sign out / }).first().click()

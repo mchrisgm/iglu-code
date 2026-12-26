@@ -85,7 +85,7 @@ func (s *Service) Publish(ctx context.Context, by audit.Actor, id, reason string
 		if err != nil {
 			return Site{}, nil, late(err)
 		}
-		return s.view(old, l.MaxExposure), &req, nil
+		return s.view(ctx, old, l.MaxExposure), &req, nil
 	}
 	var scan func(string, []byte) []downloads.Finding
 	if s.DLP != nil {
@@ -148,7 +148,7 @@ func (s *Service) publish(ctx context.Context, by audit.Actor, site store.Site, 
 				details["dlp_matches"], details["dlp"] = len(found), found[:min(len(found), maxWarnings)]
 			}
 			row, err := s.release(ctx, q, tx, by, old, manifest, total, details)
-			out = s.view(row, l.MaxExposure)
+			out = s.view(ctx, row, l.MaxExposure)
 			out.Warnings = found
 			return err
 		})
@@ -274,7 +274,7 @@ func (s *Service) Rollback(ctx context.Context, by audit.Actor, id string, numbe
 		if err != nil {
 			return err
 		}
-		out = s.view(row, l.MaxExposure)
+		out = s.view(ctx, row, l.MaxExposure)
 		return s.record(ctx, tx, by, "site.rollback", row, map[string]any{"version": v.Number, "from": old.LiveVersion.Int32})
 	})
 	if err == nil {

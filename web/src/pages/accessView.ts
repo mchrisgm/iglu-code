@@ -44,7 +44,7 @@ export const daysWords = (n: number) => counted(n, 'day', 'days')
 export const decidesRequests = (me: Me) => me.owns_groups || me.permissions.includes('access_requests.decide')
 
 /** The Requests page is open to deciders, and to anyone with a data request to decide or waiting (spec §8.4). */
-export const seesRequests = (me: Me) => decidesRequests(me) || (me.data_requests ?? 0) > 0
+export const seesRequests = (me: Me) => !me.home && (decidesRequests(me) || (me.data_requests ?? 0) > 0)
 
 /** A decision being made, kept across a step-up sign-in. */
 export type Decision = { id: string; approve: boolean; note: string }

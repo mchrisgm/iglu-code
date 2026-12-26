@@ -121,9 +121,10 @@ type Machine interface {
 	// Contents lists what is installed.
 	Contents(ctx context.Context) (*agentapi.Contents, error)
 	// Generalise has Windows forget what must not be the same in two igloos, with
-	// Sysprep, and overwrites what was deleted from the disk. The next start is that
-	// of a new igloo.
+	// Sysprep. The next start is that of a new igloo.
 	Generalise(ctx context.Context) error
+	// Overwrite empties the event logs and writes over what was deleted from the disk.
+	Overwrite(ctx context.Context) error
 }
 
 // Unit is a program that runs as the user until it ends or the agent stops it.

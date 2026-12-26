@@ -2,11 +2,13 @@
 
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 are in
-[docs/spec-without-entra.md](docs/spec-without-entra.md), which extends it.
+[docs/spec-without-entra.md](docs/spec-without-entra.md), 44 to 49 and 56 to 58 in
+[docs/spec-home.md](docs/spec-home.md), and 50 to 55 in
+[docs/spec-assistants.md](docs/spec-assistants.md), which extend it.
 
-**Current tier:** none. P0, P1, P2, the full audit and P3 (Iglu with Entra optional) are closed.
-**Next task:** none that needs only code. `make test-proxmox` runs every night; what waits for other
-real systems is under "Known gaps" and "Blockers".
+**Current tier:** none. P0, P1, P2, the full audit, P3 (Iglu with Entra optional) and P4 (Iglu at home, AI assistants) are closed.
+**Next task:** the first row of "Windows igloos (#414)" that is not done. `make test-proxmox` and `make test-proxmox-home`
+run every night; what waits for other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
 
@@ -289,6 +291,8 @@ None.
 - [#443](https://github.com/mchrisgm/iglu-code/pull/443) Iglu works on a real Proxmox VE 9, and CI takes an igloo through its life on one every night; part of [#415](https://github.com/mchrisgm/iglu-code/issues/415) and [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12, §15.3, D-975).
 - [#444](https://github.com/mchrisgm/iglu-code/pull/444) Guests of live collaboration get their VS Code on Proxmox, and the nightly check lets two people edit one file; part of [#417](https://github.com/mchrisgm/iglu-code/issues/417) (§12.18, §12.19, D-976).
 - [#445](https://github.com/mchrisgm/iglu-code/pull/445) A group made while all are read no longer ends the server (§5.1).
+- [#466](https://github.com/mchrisgm/iglu-code/pull/466) The test against authentik starts its first sync itself, and the guide says how (§36, §41.2).
+- [#470](https://github.com/mchrisgm/iglu-code/pull/470) Iglu asks Proxmox itself whether a guest runs before it deletes it, and a restore drill in mock mode goes on when its igloo is deleted (§12.6, §15.1, §15.3, §30).
 
 ## P0 order of work
 
@@ -1110,6 +1114,86 @@ How it closed (row 7):
 The audit report and the ship checklist are kept with the project's files
 (`audits/p3-audit.md`, `audits/p3-ship-checklist.md`).
 
+## P4 order of work
+
+One person runs Iglu on a home server: no accounts, a setup wizard at the first start, switches for the features,
+backup and restore. The specification is [docs/spec-home.md](docs/spec-home.md). Migrations 00928 to 00939 and
+decisions D-977 to D-989 are for this tier.
+
+| # | Row | Sections | State |
+| --- | --- | --- | --- |
+| 1 | Home mode, the first start, features | §44, §45, §46 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-977 to D-983, migration 00928 |
+| 2 | Ports for workspaces and sites, HTTPS | §47, §48 | done, [#461](https://github.com/mchrisgm/iglu-code/pull/461); D-984, D-985, migrations 00929 and 00930 |
+| 3 | Backup and restore | §49 | done, [#465](https://github.com/mchrisgm/iglu-code/pull/465); D-986, migration 00931 |
+| 4 | The installer, its test on a real Proxmox VE, the guide, the close of the tier | §56 | done, [#467](https://github.com/mchrisgm/iglu-code/pull/467); D-987 |
+
+What holds the acceptance criteria of §57.5:
+
+| # | Held by |
+|---|---|
+| 1 | `TestAnUnusedDatabaseIsSetUpFromTheBrowserOnce`, `home.spec.ts` |
+| 2 | `TestThePasscodeStartsADevicesSession`, `home.spec.ts` |
+| 3 | `TestThePasscodeOpensIgluAndWrongOnesRunOut` |
+| 4 | `TestTheFirstStartIsForTheHomeNetworkAlone`, `TestAPasscodeIsTakenFromTheHomeNetworkOnly` |
+| 5 | `TestSettingUpAHomeMakesItsOwner` |
+| 6 | `TestASwitchedOffFeatureLeavesThePolicy`, `TestTheOwnerSwitchesFeatures`, `home.spec.ts` |
+| 7 | `TestTheHomePolicyFollowsTheCatalogues` |
+| 8 | `TestAPortAnswersForWhatHasIt`, `TestAnIglooAtHomeOpensOnAPort`, `home.spec.ts` |
+| 9 | `TestABackupPutsEverythingBack`, `TestAHomeComesBackFromItsBackup`, `home.spec.ts` |
+| 10 | `TestAnOlderBackupIsBroughtUpToDate`, `TestAFileThatIsNoBackupIsRefused`, `TestADamagedBackupChangesNothing` |
+| 11 | `TestAConfiguredServerNeverServesTheFirstStart` |
+| 12 | `make test-proxmox-home` |
+
+## P4 tier summary
+
+P4 (Iglu at home) closed on 2026-12-25, one day after P3, in five pull requests (#452, #459, #461, #465 and #467)
+with migrations 00928 to 00931 and 00940 and decisions D-977 to D-987 and D-990 to D-995. Everything §57.5 lists is built and works
+end to end in mock mode (`make demo-first-start`, `make demo-home`), and the way from an empty server to an igloo
+is tried on a real Proxmox VE:
+
+- **Home mode**: one person, no accounts and no sign-in. Each device enters a passcode once (§44, §45).
+- **The first start** in the browser: **Set up new** or **Restore from a backup**, for a home or a company, with
+  no key, domain or configuration file to prepare (§45).
+- **Features**: everything one person can use is on, and has a switch (§46).
+- **An address for each app and site** without a domain, and HTTPS with a certificate of Iglu's own (§47, §48).
+- **Backups** as one encrypted file, daily or as a download, and the restore on an empty server (§49).
+- **One command** on a Proxmox server that installs, updates and uninstalls all of it (§56).
+- **AI assistants** that work with the rights of their person, and at home with the owner's (§50 to §55).
+
+How it closed (row 4):
+
+- **A real server.** `make test-proxmox-home` installs Proxmox VE, runs the script, goes through the assistant in a browser and
+  opens an igloo in VS Code. It checks what that igloo reaches, runs the script again, and uninstalls. It runs every night. On GitHub's runner
+  the link is there after 4 minutes and the template after 6.
+- **Audit.** Each row was reviewed before its pull request. One reader read the installer and reported eleven findings; all held
+  and are fixed. The largest: rules that somebody wrote while Proxmox's firewall was off begin to work with
+  the installer, and could have shut the owner out unannounced.
+- **Quality bar.** golangci-lint is clean, 90 Go packages pass with `-race`, 779 Vitest and 553 Playwright tests pass (10 skipped by design),
+  5 more on a server without Microsoft and 23 on one at home, and `govulncheck` and `npm audit` find nothing.
+- **Ship checklist.** Passed for code quality, dependency audits, migrations (all have a Down), secrets,
+  environment variables, accessibility scans of every new page and documentation. The first script is 189 kB (gzip), 2 kB more than
+  at the P3 close. The way back from an update is in the [guide](docs/admin/home.md#update).
+- **Not tried for real.** The certificate on a real iPhone, Android phone, Mac and Windows computer; a restore from one real Proxmox
+  server to another; the installer on a server with other guests on it, or with LVM-thin or Ceph in place of ZFS.
+
+The ship checklist is kept with the project's files (`audits/p4-ship-checklist.md`). Next free numbers: migration 00932 and
+decision D-988 for this tier, and 00941 and D-997 for assistants.
+
+## AI assistants that work like their person (P4)
+
+Asked for on 25 December 2026: point an assistant at Iglu over MCP, and it does what its person could.
+The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to §55. Decisions D-990 to D-996, migration 00940.
+
+| Row | What | Spec | State |
+|---|---|---|---|
+| 1 | `/mcp` with sign-in in the browser and keys, the level `full`, files and commands, every operation of the API, the pages | §50 to §55 | done, [#452](https://github.com/mchrisgm/iglu-code/pull/452) |
+| 2 | Home mode starts at `full`, and the owner's own sign-in gives admin rights | §52 | done, [#459](https://github.com/mchrisgm/iglu-code/pull/459); D-983, [#451](https://github.com/mchrisgm/iglu-code/issues/451) |
+| 3 | Files and commands in Windows igloos | §53 | done, [#471](https://github.com/mchrisgm/iglu-code/pull/471); D-996, [#457](https://github.com/mchrisgm/iglu-code/issues/457) |
+
+**Tried for real:** Claude Code 2.1 connects to the mock server by its browser sign-in and with a key.
+`make test-proxmox` has one write and run a file in an igloo on a real Proxmox VE.
+**Not tried:** Codex, VS Code and other assistants, whose setup lines follow their documentation.
+
 ## Windows igloos (#414)
 
 What only Linux igloos had, in rows of one pull request each ([#414](https://github.com/mchrisgm/iglu-code/issues/414), D-1010 onward,
@@ -1122,9 +1206,9 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 3 | The template: VS Code extensions, ODBC drivers for Oracle and SQLite, installer images in other languages | §12.7, §8.6 | merged ([#449](https://github.com/mchrisgm/iglu-code/pull/449)); D-1012 |
 | 4 | A terminal in the browser (PowerShell), and the recording of its commands | §12.15, §12.13 | merged ([#450](https://github.com/mchrisgm/iglu-code/pull/450)); D-1013 |
 | 5 | Jobs, hosted sites and tunnels | §23, §24 | merged ([#455](https://github.com/mchrisgm/iglu-code/pull/455)); D-1014 |
-| 6 | An editor over SSH, settings sync and dotfiles | §26 | in review; D-1015 |
-| 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | in review; D-1016, migration 00960 |
-| 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | in review; D-1018 |
+| 6 | An editor over SSH, settings sync and dotfiles | §26 | merged ([#456](https://github.com/mchrisgm/iglu-code/pull/456)); D-1015 |
+| 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | merged ([#460](https://github.com/mchrisgm/iglu-code/pull/460)); D-1016, migration 00960 |
+| 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | merged ([#462](https://github.com/mchrisgm/iglu-code/pull/462)); D-1018 |
 | 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | in review; D-1019 |
 
 ## Known gaps

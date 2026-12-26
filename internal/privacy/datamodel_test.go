@@ -37,6 +37,7 @@ var purposes = map[string]string{
 	"external_groups":            "Which groups each sign-in account is in, as its provider says",
 	"first_start_imports":        "Environment values imported once",
 	"group_external_links":       "Which directory groups fill which Iglu groups",
+	"home_ports":                 "The port of each app and site at home (extension spec §47)",
 	"desktop_files_gone":         "Files of desktop recordings to delete, because their record was",
 	"gpus":                       "The graphics cards of each Proxmox node, and what they are used for",
 	"group_parents":              "Nested groups",

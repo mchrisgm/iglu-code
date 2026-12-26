@@ -47,15 +47,15 @@ func TestProxmoxConnection(t *testing.T) {
 		return out
 	}
 
-	if api, err := connectProxmox(ctx, true, "", settingsOf(nil)); err != nil {
+	if api, err := connectProxmox(ctx, true, "", "", settingsOf(nil)); err != nil {
 		t.Errorf("mock mode: %v", err)
 	} else if _, ok := api.(*proxmox.Fake); !ok {
 		t.Errorf("mock mode gave %T", api)
 	}
-	if api, err := connectProxmox(ctx, false, "", settingsOf(nil)); api != nil || err != nil {
+	if api, err := connectProxmox(ctx, false, "", "", settingsOf(nil)); api != nil || err != nil {
 		t.Errorf("not connected yet gave %v, %v", api, err)
 	}
-	if api, err := connectProxmox(ctx, false, "secret", settingsOf(connected)); err != nil || api == nil {
+	if api, err := connectProxmox(ctx, false, "secret", "", settingsOf(connected)); err != nil || api == nil {
 		t.Errorf("connected gave %v, %v", api, err)
 	}
 	for name, tc := range map[string]struct {
@@ -68,14 +68,14 @@ func TestProxmoxConnection(t *testing.T) {
 		"dir storage": {"secret", with("cluster.pve_storage", "local"), "cannot hold save points"},
 		"bad ids":     {"secret", with("cluster.pve_vmid_range", "300-200"), "cluster.pve_vmid_range"},
 	} {
-		if _, err := connectProxmox(ctx, false, tc.secret, settingsOf(tc.set)); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := connectProxmox(ctx, false, tc.secret, "", settingsOf(tc.set)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want it to mention %q", name, err, tc.want)
 		}
 	}
 
 	// Proxmox down at startup: Iglu still starts, and /readyz says so.
 	down := with("cluster.pve_url", "https://127.0.0.1:1")
-	if api, err := connectProxmox(ctx, false, "secret", settingsOf(down)); err != nil || api == nil {
+	if api, err := connectProxmox(ctx, false, "secret", "", settingsOf(down)); err != nil || api == nil {
 		t.Errorf("unreachable Proxmox gave %v, %v", api, err)
 	}
 }

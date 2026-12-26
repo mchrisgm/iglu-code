@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build programs lint test test-go test-web test-idp test-proxmox audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc clients-deps clients
+.PHONY: build programs lint test test-go test-web test-idp test-proxmox test-proxmox-home audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc demo-home demo-first-start clients-deps clients
 
 build: web-build programs ## Static binaries in ./bin, with the web app embedded
 
@@ -88,6 +88,8 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 DEMO_ENV := IGLU_MOCK=1 DATA_ALLOWED_CIDRS=10.20.0.0/16 IGLU_ALLOW_PATH_WORKSPACES=1
 FRESH_DB := postgres://iglu:iglu@127.0.0.1:5432/iglu_demo_fresh?sslmode=disable
 OIDC_DB := postgres://iglu:iglu@127.0.0.1:5432/iglu_demo_oidc?sslmode=disable
+HOME_DB := postgres://iglu:iglu@127.0.0.1:5432/iglu_demo_home?sslmode=disable
+FIRST_DB := postgres://iglu:iglu@127.0.0.1:5432/iglu_demo_first_start?sslmode=disable
 
 demo: db-up build ## Iglu in mock mode with demo data on http://localhost:8787/, with nothing external but Postgres
 	DEMO_MARKET_DATA_ADMIN_PASSWORD=mock-demo-admin DEMO_MARKET_DATA_READER_PASSWORD=mock-demo-reader \
@@ -103,6 +105,15 @@ demo-oidc: db-up build ## The demo of a firm without Microsoft: OpenID Connect s
 	@echo "Iglu demo (mock mode, no Microsoft): open http://localhost:8787/"
 	$(DEMO_ENV) IGLU_DEMO=oidc COMPANY_PROVIDER=oidc LOGIN_PROVIDERS=oidc,github OIDC_NAME='Firm ID' \
 		IGLU_DATABASE_URL='$(OIDC_DB)' ./bin/iglu-server
+
+demo-home: db-up build ## The demo of one person at home: passcode 246810, on its own database
+	@echo "Iglu demo (mock mode, at home): open http://localhost:8787/ and enter the passcode 246810"
+	$(DEMO_ENV) IGLU_ALLOW_PATH_WORKSPACES= IGLU_DEMO=home IGLU_DATABASE_URL='$(HOME_DB)' ./bin/iglu-server
+
+demo-first-start: db-up build ## The first start in the browser, on an empty database each time
+	$(COMPOSE) exec -T db dropdb -U iglu --if-exists --force iglu_demo_first_start
+	@echo "Iglu demo (mock mode, first start): open http://localhost:8787/"
+	$(DEMO_ENV) IGLU_ALLOW_PATH_WORKSPACES= IGLU_DEMO=first-start IGLU_DATABASE_URL='$(FIRST_DB)' ./bin/iglu-server
 
 db-up: ## Start the development Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait db
@@ -130,6 +141,7 @@ test-web: build clients-deps $(JUPYTER_TEST)/installed ## Vitest, Playwright aga
 	npm --prefix web test
 	npm --prefix web run e2e
 	npm --prefix web run e2e:no-microsoft
+	npm --prefix web run e2e:home
 	npm --prefix $(VSCODE_IGLU) test
 	node --test deploy/template/collab/*.test.mjs
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
@@ -160,6 +172,10 @@ test-proxmox: db-up build clients ## A template and an igloo on a real Proxmox V
 	trap '$(TEST_IDP) down --volumes; $(TEST_COLLAB) stop collab; sudo deploy/test-proxmox/node.sh down $(FOLDER)' EXIT; \
 		$(TEST_IDP) up -d --wait authentik-server authentik-worker && $(TEST_COLLAB) up -d --build collab && sudo deploy/test-proxmox/node.sh up $(FOLDER) && \
 		IGLU_TEST_NODE=$(FOLDER) go test -tags idp -count=1 -timeout 40m -v -run TestIgluOnProxmox ./internal/idptest || { $(TEST_IDP) logs --tail 50; exit 1; }
+
+test-proxmox-home: FOLDER ?= /var/tmp/iglu-test-proxmox
+test-proxmox-home: web-deps ## The installer for one person at home on a real Proxmox VE, from the script to an igloo in the browser
+	trap 'sudo deploy/test-proxmox/node.sh down $(FOLDER)' EXIT; deploy/test-proxmox/home.sh $(FOLDER)
 
 audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.

@@ -4,7 +4,7 @@ title: Configure retention and read the purge report
 summary: Decide how long Iglu keeps records, and check what was removed.
 audience: [privacy_officer, compliance]
 duration_min: 5
-requires: "'privacy.manage' in permissions"
+requires: "!home && 'privacy.manage' in permissions"
 steps:
   - title: Retention settings
     target: settings-search

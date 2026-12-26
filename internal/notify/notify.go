@@ -34,6 +34,8 @@ const (
 	SecretExpiring        = "secret.expiring"
 	AuditChainBroken      = "alert.audit_chain"
 	BreakGlassUsed        = "alert.break_glass"
+	DeviceNew             = "device.new"
+	HomeBackupFailed      = "home.backup_failed"
 	CompanySignInChanged  = "alert.company_sign_in"
 	DirectoryTrouble      = "alert.scim_directory"
 	DirectoryLeavers      = "alert.scim_leavers"
@@ -199,6 +201,8 @@ var Kinds = []Kind{
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
+	{DeviceNew, "A new device opening Iglu at home", true},
+	{HomeBackupFailed, "A daily backup of Iglu at home that failed", false},
 	{CompanySignInChanged, "Another provider made the company sign-in", true},
 	{DirectoryTrouble, "The identity provider sending nothing by SCIM, or its token about to expire", false},
 	{DirectoryLeavers, "The firm's SCIM directory suspending many people at once, or one of the last admins", true},

@@ -12,8 +12,8 @@ import (
 
 // SanitiseTimeout bounds POST /sanitise: it reads the names of every file in
 // the home folder, and in a Windows igloo it also lists the programs, runs
-// Sysprep and writes over the free space of the disk.
-const SanitiseTimeout = 90 * time.Minute
+// Sysprep and writes over the free space of the disk, twice.
+const SanitiseTimeout = 3 * time.Hour
 
 // Where the template keeps what an igloo enrols with. BuildIDFile, when it is
 // there, wins over the id in the unit file: a team template has it.

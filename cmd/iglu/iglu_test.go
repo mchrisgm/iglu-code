@@ -41,6 +41,7 @@ type server struct {
 	status   []string        // the igloo's, one for each look
 	ended    bool            // the sign-in
 	scopes   string          // that the sign-in asked for
+	older    bool            // than the scope mcp:work
 	noMCP    *cliapi.Refusal // of the assistant's tools
 	sockets  []*websocket.Conn
 	asked    []string
@@ -63,6 +64,10 @@ func newServer(t *testing.T) *server {
 	mux.HandleFunc("POST /api/device/code", func(w http.ResponseWriter, r *http.Request) {
 		if r.FormValue("client_id") != "iglu-cli" || r.FormValue("client_version") == "0.0.1" {
 			answer(w, 400, map[string]string{"error": "invalid_client", "error_description": "This iglu command is too old for this server."})
+			return
+		}
+		if s.older && strings.Contains(r.FormValue("scope"), "mcp:work") {
+			answer(w, 400, map[string]string{"error": "invalid_scope", "error_description": "There is no such scope."})
 			return
 		}
 		s.with(func() { s.scopes = r.FormValue("scope") })

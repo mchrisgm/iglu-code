@@ -223,3 +223,28 @@ func TestARepositoryIsNotMissingBecauseItsProviderDoesNotAnswer(t *testing.T) {
 		t.Errorf("at a provider that is not theirs: %v", err)
 	}
 }
+
+func TestGitHubListsThePersonsOwnRepositoriesAtHome(t *testing.T) {
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer github_pat_robin" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path != "/user/repos" {
+			t.Errorf("unexpected %s", r.URL)
+		}
+		_, _ = w.Write([]byte(`[{"name":"garden","full_name":"robin/garden","private":true,"default_branch":"main",
+			"clone_url":"https://github.com/robin/garden.git","html_url":"https://github.com/robin/garden","owner":{"login":"robin"},"permissions":{"push":true}}]`))
+	}))
+	defer gh.Close()
+	p := NewGitHub(GitHubConfig{APIURL: gh.URL, Personal: true})
+
+	want := Repo{Provider: GitHub, Org: "robin", Name: "garden", FullName: "robin/garden", CloneURL: "https://github.com/robin/garden.git",
+		WebURL: "https://github.com/robin/garden", DefaultBranch: "main", Private: true, CanPush: true}
+	if repos, err := p.Repos(context.Background(), "github_pat_robin"); err != nil || len(repos) != 1 || repos[0] != want {
+		t.Errorf("repos %+v, %v", repos, err)
+	}
+	if _, err := p.Repos(context.Background(), "expired"); !errors.Is(err, ErrSignIn) {
+		t.Errorf("an expired token: %v", err)
+	}
+}

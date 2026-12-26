@@ -4,6 +4,7 @@ title: Run your quarterly access review
 summary: Confirm who should keep their access, and remove the rest.
 audience: [group_owner]
 duration_min: 6
+requires: "!home"
 steps:
   - title: Open your review
     body: "**Reviews** lists the reviews assigned to you and how far each has got."

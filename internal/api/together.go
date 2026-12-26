@@ -47,6 +47,7 @@ var recordedTogether = map[string]bool{
 	"AddRuntimeMetadata": true, "PauseRuntimeRollout": true, "ResumeRuntimeRollout": true,
 	"SetFeatureFlag": true, "SetSetupStep": true, "UploadRepoTemplateArchive": true, "UploadTutorialImage": true,
 	"SendProblemReport": true, "CloseProblemReport": true,
+	"SetHomeFeatures": true,
 }
 
 // lookedUpFirst names the governed operations that ask the firm's directory

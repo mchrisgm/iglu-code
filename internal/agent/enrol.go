@@ -11,7 +11,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -21,12 +23,17 @@ import (
 // is in its audit log.
 var ErrRefused = errors.New("the enrolment was refused by Iglu")
 
+// ofAnyIgloo is what a copy keeps of the agent's folder. In Windows that has what an
+// igloo enrols with, what its team template kept for its user, and the agent's log, which
+// is open. Linux has these elsewhere.
+var ofAnyIgloo = []string{"mac", keptHome, LogFile, path.Base(agentapi.EnrolKeyFile), path.Base(agentapi.BuildIDFile)}
+
 // Claim makes the state in dir belong to the igloo with this MAC address. The
 // disk of a duplicate is a clone of another igloo's (spec §25.1), and that of a
 // virtual machine made from a backup is another's as it was: what that one's
 // agent kept, such as its tokens, SSH host keys and job records, goes, and the
-// new igloo enrols as itself.
-func Claim(dir, mac string) error {
+// new igloo enrols as itself. What is named as elsewhere goes too.
+func Claim(dir, mac string, elsewhere ...string) error {
 	name := filepath.Join(dir, "mac")
 	was, err := os.ReadFile(name) //nolint:gosec // dir is the agent's own state directory
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -43,12 +50,17 @@ func Claim(dir, mac string) error {
 			return err
 		}
 		for _, e := range entries {
-			if e.Name() == "mac" {
-				continue
+			if !slices.Contains(ofAnyIgloo, e.Name()) {
+				elsewhere = append(elsewhere, filepath.Join(dir, e.Name()))
 			}
-			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+		}
+		for _, name := range elsewhere {
+			if err := os.RemoveAll(name); err != nil {
 				return fmt.Errorf("the state of the igloo this one was copied from cannot be removed: %w", err)
 			}
+		}
+		if err := os.Truncate(filepath.Join(dir, LogFile), 0); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {

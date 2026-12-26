@@ -205,8 +205,8 @@ func TestACLITokenOpensOnlyItsOwnOperations(t *testing.T) {
 		}
 	}
 	// A role is held by a Microsoft sign-in in the browser alone.
-	session, ok := s.cliSession(t.Context(), httptest.NewRecorder(), "ListCliIgloos", both.Access)
-	if !ok || session.Admin() {
+	ctx, ok := s.cliSession(t.Context(), httptest.NewRecorder(), "ListCliIgloos", both.Access)
+	if session, _ := currentSession(ctx); !ok || session.Admin() {
 		t.Errorf("a CLI token holds roles: %+v", session)
 	}
 	// Another kind of Authorization header changes nothing.

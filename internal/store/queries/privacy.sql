@@ -195,7 +195,7 @@ SELECT (json_build_object(
       FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast(@user_id::uuid AS text)),
   'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
       FROM sessions s WHERE s.user_id = @user_id),
-  'cli_sign_ins', (SELECT coalesce(json_agg(json_build_object('machine', c.machine, 'os', c.os, 'client_version', c.client_version, 'ip', c.ip, 'scopes', c.scopes, 'created_at', c.created_at, 'last_used_at', c.last_used_at, 'expires_at', c.expires_at) ORDER BY c.created_at), '[]')
+  'cli_sign_ins', (SELECT coalesce(json_agg(json_build_object('kind', c.kind, 'machine', c.machine, 'os', c.os, 'client_version', c.client_version, 'ip', c.ip, 'scopes', c.scopes, 'created_at', c.created_at, 'last_used_at', c.last_used_at, 'expires_at', c.expires_at) ORDER BY c.created_at), '[]')
       FROM cli_tokens c WHERE c.user_id = @user_id),
   'ssh_keys', (SELECT coalesce(json_agg(json_build_object('label', k.label, 'public_key', k.public_key, 'fingerprint', k.fingerprint, 'created_at', k.created_at, 'expires_at', k.expires_at, 'last_used_at', k.last_used_at) ORDER BY k.created_at), '[]')
       FROM ssh_keys k WHERE k.user_id = @user_id),

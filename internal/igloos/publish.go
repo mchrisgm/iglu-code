@@ -47,8 +47,11 @@ const (
 	// publishAnswer is how long the owners of the groups have to answer, and
 	// publishKept how long one that came to nothing is kept.
 	publishAnswer, publishKept = 30 * 24 * time.Hour, 90 * 24 * time.Hour
-	// publishGrace is how long the clean copy may take to shut down.
-	publishGrace = 10 * time.Minute
+	// publishGrace is how long the clean copy may take to shut down. Then Proxmox
+	// cuts it off and says that all is well, but such a Windows would not start
+	// again as a template. So it is longer than Iglu waits for a task: the
+	// publishing fails before that.
+	publishGrace = 15 * time.Minute
 	// templateTag marks the containers of team templates, besides iglu.
 	templateTag = "iglu-template"
 )
@@ -310,8 +313,6 @@ func (p *Provisioner) cleanCopy(ctx context.Context, x store.TemplatePublish, c 
 	if err != nil {
 		return err
 	}
-	// Longer than an igloo gets: a Windows that is cut off would not start again as
-	// a template.
 	if err := svc.task(ctx, func() (string, error) { return svc.pve.Shutdown(ctx, c.node, c.vmid, publishGrace) }); err != nil {
 		return fmt.Errorf("the copy did not stop: %w", err)
 	}
@@ -538,16 +539,25 @@ func (p *Provisioner) removeCopy(ctx context.Context, vmid int) error {
 		if g.Pool != p.pool && !strings.Contains(g.Tags, templateTag) {
 			return fmt.Errorf("guest %d on %s is not in the pool %s, so Iglu left it alone", vmid, g.Node, p.pool)
 		}
-		if g.Status == "running" {
-			if err := svc.task(ctx, func() (string, error) { return svc.pve.Stop(ctx, g.Node, vmid) }); err != nil {
-				return fmt.Errorf("guest %d on %s could not be stopped: %w", vmid, g.Node, err)
-			}
-		}
-		if err := svc.task(ctx, func() (string, error) { return svc.pve.Delete(ctx, g.Node, vmid) }); err != nil {
+		if err := svc.stopAndDelete(ctx, g.Node, vmid); err != nil {
 			return fmt.Errorf("guest %d on %s could not be deleted: %w", vmid, g.Node, err)
 		}
 	}
 	return nil
+}
+
+// stopAndDelete deletes a guest nobody works in, stopped at once if it runs.
+func (s *Service) stopAndDelete(ctx context.Context, node string, vmid int) error {
+	running, err := s.pve.Running(ctx, node, vmid)
+	if err != nil {
+		return err
+	}
+	if running {
+		if err := s.task(ctx, func() (string, error) { return s.pve.Stop(ctx, node, vmid) }); err != nil {
+			return err
+		}
+	}
+	return s.task(ctx, func() (string, error) { return s.pve.Delete(ctx, node, vmid) })
 }
 
 // publishContext binds a sealed control token to one copy.

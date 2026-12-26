@@ -4,7 +4,7 @@ title: Publish and approve a team template
 summary: Turn a well set-up igloo into a template your team can start from.
 audience: [group_owner, developer]
 duration_min: 5
-requires: "templates.publish_team != 'off'"
+requires: "!home && templates.publish_team != 'off'"
 steps:
   - title: Start from an igloo
     body: "Set up an igloo the way your team needs it. Stop or save it, then choose **Save as team template** under **More** on its card."

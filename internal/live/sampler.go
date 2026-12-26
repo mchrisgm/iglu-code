@@ -44,7 +44,7 @@ type Sources struct {
 	// Platform is Iglu's own share of the header; nil leaves it out.
 	Platform func(ctx context.Context) (Platform, error)
 	// SiteAddress is a site's address by name; nil leaves addresses empty.
-	SiteAddress func(name string) string
+	SiteAddress func(ctx context.Context, name string) string
 	// Sessions are the open workspace sessions by igloo id; nil means none.
 	Sessions func() map[string][]Session
 	// GPUs says how busy the GPUs of igloos are, by igloo id; nil has none.
@@ -220,7 +220,7 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 				snap.Header.SitesDown++
 			}
 			if s.src.SiteAddress != nil {
-				ig.Sites[i].Address = s.src.SiteAddress(ig.Sites[i].Name)
+				ig.Sites[i].Address = s.src.SiteAddress(ctx, ig.Sites[i].Name)
 			}
 		}
 		for i, id := range r.GroupIds {
@@ -449,7 +449,7 @@ func (s *Sampler) Detail(ctx context.Context, igloo pgtype.UUID) (Detail, error)
 	d, err := s.src.Detail(ctx, igloo, s.src.Now().UTC().Truncate(time.Hour))
 	for i := range d.Sites {
 		if s.src.SiteAddress != nil {
-			d.Sites[i].Address = s.src.SiteAddress(d.Sites[i].Name)
+			d.Sites[i].Address = s.src.SiteAddress(ctx, d.Sites[i].Name)
 		}
 	}
 	return d, err

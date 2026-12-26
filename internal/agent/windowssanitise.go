@@ -85,11 +85,19 @@ func (w *Windows) clean(ctx context.Context, s *Server, req agentapi.SanitiseReq
 			return none, err
 		}
 	}
+	// Now, because a file that Windows makes later can take such a place on the disk and
+	// leave what it does not need of it as it was. And at the end, for what goes until then.
+	if err := w.Machine.Overwrite(ctx); err != nil {
+		return none, err
+	}
 	report := c.report(req.KeepWork)
 	if report.Contents, err = w.Machine.Contents(ctx); err != nil {
 		return none, err
 	}
-	return report, w.Machine.Generalise(ctx)
+	if err := w.Machine.Generalise(ctx); err != nil {
+		return none, err
+	}
+	return report, w.Machine.Overwrite(ctx)
 }
 
 // keepPrograms moves what stays of the user's folders from there to kept, and counts and

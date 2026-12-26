@@ -152,6 +152,27 @@ func powershell(ctx context.Context, script string, in any) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
+// Welcomed says whether Windows 11's first start is over. Until then its own account
+// defaultuser0 has the screen, and nobody else can sign in to a desktop. Windows turns
+// the account off at the end. Windows Server has no such account.
+// Source: https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/ns-lmaccess-user_info_1
+func Welcomed() bool {
+	var raw *byte
+	if err := windows.NetUserGetInfo(nil, windows.StringToUTF16Ptr("defaultuser0"), 1, &raw); err != nil {
+		return true
+	}
+	defer func() { _ = windows.NetApiBufferFree(raw) }()
+	u := (*struct {
+		name, password *uint16
+		age, privilege uint32
+		home, comment  *uint16
+		flags          uint32
+		script         *uint16
+	})(unsafe.Pointer(raw))
+	const off = 2 // UF_ACCOUNTDISABLE
+	return u.flags&off != 0
+}
+
 // GrowDisk gives drive C: the room that Iglu added to the igloo's disk while it
 // was off. Linux igloos have cloud-init do this at each start.
 func GrowDisk(ctx context.Context) {

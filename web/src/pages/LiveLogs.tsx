@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getJSON } from '../api/client'
+import { copyText } from '../clipboard'
 import { Button, Checkbox, Select, TextField, Time } from '../components'
 import {
   highlight,
@@ -172,7 +173,7 @@ export function LiveLogs({ logs, transport, permissions, igloo }: { logs: LogCha
   }
   const hasOlder = chosen.some((s) => cursors[s])
   const copy = () => {
-    void navigator.clipboard.writeText(toJSONLines(shown)).then(() => {
+    void copyText(toJSONLines(shown)).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     })

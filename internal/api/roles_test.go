@@ -30,8 +30,9 @@ func TestEveryAdminRouteNamesItsPermission(t *testing.T) {
 	var admin []string
 	for path, item := range doc.Paths {
 		for _, op := range item {
-			// /api/groups/ is the group owners' way in, checked by the same middleware.
-			if (strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/groups/")) && op.OperationID != "" {
+			// /api/groups/ is the group owners' way in and /api/home a home's
+			// settings, checked by the same middleware.
+			if (strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/groups/") || strings.HasPrefix(path, "/api/home")) && op.OperationID != "" {
 				admin = append(admin, strings.ToUpper(op.OperationID[:1])+op.OperationID[1:])
 			}
 		}

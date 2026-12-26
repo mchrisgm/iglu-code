@@ -58,7 +58,9 @@ which people type again.
 
 Install each server as in [Installing](installing.md), with **the same version and the same
 environment file**: the same `IGLU_ENC_KEYS`, the same database and the same `iglu-hostd`
-certificates. Two servers with different keys cannot read each other's secrets. Keep their clocks
+certificates. Two servers with different keys cannot read each other's secrets.
+If the first server was set up in the browser, copy its `/var/lib/iglu/enc-keys` to the others, or put what is in it
+into `IGLU_ENC_KEYS`. Keep their clocks
 right with NTP.
 
 ### Folders they share

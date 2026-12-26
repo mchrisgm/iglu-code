@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
 import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
+import { SwitchedOff, useAtHome } from './atHome'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
 import { Choice, mayCreateRepos, NewRepoFields, ProjectFields, providerName, useProjectForm } from './ProjectFields'
@@ -41,8 +42,8 @@ export function Projects() {
         <h1>Projects</h1>
         {loaded.status === 'ready' && loaded.data[0].projects.length > 0 && newButton}
       </div>
-      <p className="page__hint">A project keeps a piece of work’s repositories, igloos and sites together, and who works on it.</p>
-      {me?.permissions.includes('catalog.projects.manage') && (
+      <p className="page__hint">A project keeps a piece of work’s repositories, igloos and sites together{me?.home ? '' : ', and who works on it'}.</p>
+      {!me?.home && me?.permissions.includes('catalog.projects.manage') && (
         <Checkbox
           label="Show everyone’s projects"
           checked={showAll}
@@ -62,7 +63,13 @@ export function Projects() {
       {loaded.status === 'ready' &&
         (loaded.data[0].projects.length === 0 ? (
           <EmptyState title="No projects yet" action={newButton || undefined}>
-            {choices?.enabled ? 'Make one to keep a repository and its igloos together.' : 'Your policies don’t let you make projects. A collaborator can add you to theirs.'}
+            {choices?.enabled ? (
+              'Make one to keep a repository and its igloos together.'
+            ) : me?.home ? (
+              <SwitchedOff feature="GitHub" />
+            ) : (
+              'Your policies don’t let you make projects. A collaborator can add you to theirs.'
+            )}
           </EmptyState>
         ) : (
           <ul className="rows" aria-label="Projects" data-tour="project-list">
@@ -512,6 +519,7 @@ function Repos({ project: p, busy, run, onChanged }: Part & { onChanged: (p: Pro
 }
 
 function CreateRepo({ project, onClose, onCreated }: { project: ProjectDetail; onClose: () => void; onCreated: (p: ProjectDetail) => void }) {
+  const atHome = useAtHome()
   const loaded = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
   return (
     <Dialog open onClose={onClose} title={`New repository for ${project.name}`}>
@@ -522,7 +530,7 @@ function CreateRepo({ project, onClose, onCreated }: { project: ProjectDetail; o
           Check your connection and try again.
         </ErrorState>
       ) : !mayCreateRepos(loaded.data) ? (
-        <p>Your policies don’t let you create repositories here. Ask whoever looks after your group’s policies.</p>
+        <p>{atHome ? <SwitchedOff feature="GitHub" /> : 'Your policies don’t let you create repositories here. Ask whoever looks after your group’s policies.'}</p>
       ) : (
         <CreateRepoForm project={project} choices={loaded.data} onCreated={onCreated} />
       )}
@@ -606,6 +614,7 @@ function Members({ project: p, busy, run }: Part) {
 
 /** New project (spec §10.1): start from a new repository, existing ones, or nothing. */
 export function NewProject() {
+  const atHome = useAtHome()
   const loaded = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
   if (loaded.status !== 'ready') {
     return (
@@ -627,7 +636,7 @@ export function NewProject() {
       <main className="page">
         {back}
         <h1>New project</h1>
-        <EmptyState title="Projects are not available to you">Your policies don’t let you make projects. Ask whoever looks after your group’s policies.</EmptyState>
+        <EmptyState title="Projects are not available to you">{atHome ? <SwitchedOff feature="GitHub" /> : 'Your policies don’t let you make projects. Ask whoever looks after your group’s policies.'}</EmptyState>
       </main>
     )
   }
@@ -662,7 +671,7 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
                 checked={d.from === 'new'}
                 onChange={() => edit({ from: 'new' })}
                 label="A new repository"
-                note="Iglu creates it for you at the provider, named by your firm’s rules."
+                note="Iglu creates it for you at the provider, named by the rules for new repositories."
               />
             )}
             <Choice

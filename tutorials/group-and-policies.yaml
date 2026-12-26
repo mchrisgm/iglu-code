@@ -4,7 +4,7 @@ title: Create a group and attach policies
 summary: Give a set of people what they need, through a group and its policies.
 audience: [admin]
 duration_min: 6
-requires: "'groups.manage' in permissions"
+requires: "!home && 'groups.manage' in permissions"
 steps:
   - title: New group
     body: "Give it a name and at least one owner. Put it under another group to pass on what that group gives."

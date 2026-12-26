@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -50,7 +51,10 @@ func (u *upstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Server", "streamlit/1.0")
 	h.Set("X-Powered-By", "tornado")
+	h.Set("Clear-Site-Data", `"cookies"`) // of the whole domain
+	h.Set("Strict-Transport-Security", "max-age=1; includeSubDomains")
 	h.Add("Set-Cookie", "theme=dark; Domain=apps.firm.internal; Path=/")
+	h.Add("Set-Cookie", "iglu_theme=dark")
 	h.Add("Set-Cookie", "__Host-iglu-site=forged; Path=/; Secure")
 	_, _ = w.Write([]byte("hello"))
 }
@@ -145,10 +149,11 @@ func TestTheEdgeLetsInOnlyTheAudience(t *testing.T) {
 	}
 
 	bob := open(f.other, "bob-session")
-	w = do(http.MethodGet, "https://myapp.apps.firm.internal/page", bob, "X-Iglu-Viewer", "upn=forged", "Cookie", "__Host-iglu-session=main; mine=1")
+	w = do(http.MethodGet, "https://myapp.apps.firm.internal/page", bob, "X-Iglu-Viewer", "upn=forged", "Cookie", "__Host-iglu-session=main; mine=1; iglu_mine=1")
 	if w.Code != http.StatusOK || w.Body.String() != "hello" {
 		t.Fatalf("the audience: %d %s", w.Code, w.Body.String())
 	}
+	page := app.got
 	// A link the viewer opens is use of their session, what the page loads is not.
 	if sessions["used bob-session"] != "" {
 		t.Error("a request nobody made by hand was use of the session")
@@ -156,16 +161,16 @@ func TestTheEdgeLetsInOnlyTheAudience(t *testing.T) {
 	if do(http.MethodGet, "https://myapp.apps.firm.internal/page", bob, "Sec-Fetch-User", "?1"); sessions["used bob-session"] == "" {
 		t.Error("opening a page was not use of the session")
 	}
-	if app.got.Header.Get("X-Iglu-Viewer") != "" || strings.Contains(app.got.Header.Get("Cookie"), "__Host-iglu") {
-		t.Errorf("Iglu's headers reached the site: %v", app.got.Header)
+	if page.Header.Get("X-Iglu-Viewer") != "" || page.Header.Get("Cookie") != "mine=1; iglu_mine=1" {
+		t.Errorf("Iglu's headers reached the site: %v", page.Header)
 	}
 	h := w.Header()
-	if h.Get("Server") != "" || h.Get("X-Powered-By") != "" || h.Get("Strict-Transport-Security") == "" ||
+	if h.Get("Server") != "" || h.Get("X-Powered-By") != "" || h.Get("Clear-Site-Data") != "" || h.Get("Strict-Transport-Security") == "" ||
 		h.Get("Content-Security-Policy") != "frame-ancestors 'none'" || h.Get("X-Content-Type-Options") != "nosniff" {
 		t.Errorf("response headers: %v", h)
 	}
-	if got := h.Values("Set-Cookie"); len(got) != 1 || strings.Contains(strings.ToLower(got[0]), "domain") {
-		t.Errorf("site cookies: %v, want only theme without its domain", got)
+	if got := h.Values("Set-Cookie"); !slices.Equal(got, []string{"theme=dark; Path=/", "iglu_theme=dark"}) {
+		t.Errorf("site cookies: %v, want its own without the domain", got)
 	}
 
 	// Pass identity tells the site who is looking.

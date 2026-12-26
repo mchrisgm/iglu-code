@@ -338,9 +338,27 @@ func (c *Commands) take(msg []byte) {
 	if at > 0 && at < typed.Unix() { // any other time was made up, and JSON may not hold it
 		typed = time.Unix(at, 0)
 	}
+	c.add(agentapi.CommandEvent{At: typed, ExitCode: code, TTY: f[2], SessionUser: typedBy("/proc", f[2]), Dir: unescape.Replace(f[3]), Command: unescape.Replace(f[4])})
+}
+
+// ran keeps a command that an assistant ran.
+func (c *Commands) ran(at time.Time, dir, command string, code int) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	on := c.on
+	c.mu.Unlock()
+	if on {
+		c.add(agentapi.CommandEvent{At: at, ExitCode: code, TTY: "assistant", Dir: dir, Command: command})
+	}
+}
+
+// add masks a command and keeps it for the next report.
+func (c *Commands) add(e agentapi.CommandEvent) {
 	mask := c.mask(c.Secrets())
-	e := agentapi.CommandEvent{ID: uuid.NewString(), At: typed.UTC(), ExitCode: code,
-		TTY: storable(f[2]), SessionUser: typedBy("/proc", f[2]), Dir: storable(mask(unescape.Replace(f[3]))), Command: storable(mask(unescape.Replace(f[4])))}
+	e.ID, e.At, e.TTY = uuid.NewString(), e.At.UTC(), storable(e.TTY)
+	e.Dir, e.Command = storable(mask(e.Dir)), storable(mask(e.Command))
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.keep([]agentapi.CommandEvent{e}, nil)

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { ApiError, getJSON, sendOnce } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { SwitchedOff, useAtHome } from './atHome'
 import { canClone } from './iglooPageView'
 import type { Igloo } from './iglooView'
 import { providerName, useRepos, type PickedRepo } from './Repositories'
@@ -19,6 +20,7 @@ const providers = ['azure_devops', 'github'] as const
 export function ReposPage() {
   const { list, refresh, refreshing } = useRepos()
   const microsoft = useMicrosoft()
+  const atHome = useAtHome()
   const [provider, setProvider] = useState<(typeof providers)[number]>('github')
   const [q, setQ] = useState('')
   const [pushOnly, setPushOnly] = useState(false)
@@ -53,7 +55,7 @@ export function ReposPage() {
       {started && <p role="status">{`Cloning ${started}. Its card on the Dashboard shows how it is going.`}</p>}
       {problem && (
         <p className="notice" role="status">
-          {problem.message} <Link to="/profile">Open your profile</Link>
+          {problem.message} {atHome ? <Link to="/home-settings/github">Open the GitHub settings</Link> : <Link to="/profile">Open your profile</Link>}
         </p>
       )}
       {list.status === 'loading' && <Skeleton label="Loading repositories" lines={5} />}
@@ -152,6 +154,7 @@ const checks = { passed: ['success', 'Checks passed'], failed: ['danger', 'Check
 
 /** A repository's open pull requests (spec §11.2), read each time they are shown. */
 function Pulls({ repo, onOpen }: { repo: Repo; onOpen: (pr: PickedPR) => void }) {
+  const atHome = useAtHome()
   const loaded = useLoad(() => getJSON<{ may_open: boolean; forks: boolean; pulls: Pull[] }>(`/api/repos/pulls?${new URLSearchParams({ provider: repo.provider, repo: repo.full_name })}`))
   if (loaded.status === 'loading') return <Skeleton label={`Loading the pull requests of ${repo.full_name}`} lines={2} />
   if (loaded.status === 'error')
@@ -166,7 +169,13 @@ function Pulls({ repo, onOpen }: { repo: Repo; onOpen: (pr: PickedPR) => void })
     <>
       {!may_open && (
         <p className="page__hint">
-          You can’t open pull requests in igloos yet. On <Link to="/profile">your profile</Link>, request access to both Pull request igloos and Pull request igloos per person.
+          {atHome ? (
+            <SwitchedOff feature="GitHub" />
+          ) : (
+            <>
+              You can’t open pull requests in igloos yet. On <Link to="/profile">your profile</Link>, request access to both Pull request igloos and Pull request igloos per person.
+            </>
+          )}
         </p>
       )}
       <ul className="rows" aria-label={`Pull requests of ${repo.full_name}`} data-tour="repo-pull-list">

@@ -3,6 +3,7 @@
 Iglu is one program, `iglu-server`, and a Postgres 18 database. It runs on a host of its
 own, next to the Proxmox cluster, either in containers or as a systemd service. This page
 takes that host from empty to the first sign-in and puts it behind the firm's reverse proxy.
+For one person on a home server, read [Iglu at home](home.md) instead.
 
 ## Before you start
 
@@ -59,6 +60,13 @@ RUNTIME_STORE_DIR=/var/lib/iglu/runtimes
 `TRUSTED_PROXY_CIDRS`, `ENTRA_TENANT_ID`, `IGLU_DOWNLOAD_STAGING_PATH` and the others under [First values of
 settings](../../README.md#first-values-of-settings) count at the first start only. After
 that, change them in Admin → Settings.
+
+**Or answer the questions in a browser.** With no environment file and an unused database, Iglu shows a
+setup assistant at `http://<host>:8787` to computers in a private network. Choose **My team or company**: it
+asks for Iglu's address, the workspace domain, the sign-in and its first admin, and Proxmox, and tries them before it saves
+them. What it asks for is then not needed in the file, and a variable that is set there goes first. The encryption key is made in
+`/var/lib/iglu/enc-keys`; put a copy in the vault. Whoever opens the page first can set Iglu up, so set
+`IGLU_SETUP_CODE` in the file, which the assistant then asks for.
 
 Some variables name files, such as the [iglu-hostd](iglu-hostd.md#connecting-iglu)
 certificates. Put those files under `/var/lib/iglu` too, readable by the user Iglu runs as:

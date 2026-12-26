@@ -4,6 +4,7 @@ title: Approve downloads (reading DLP findings)
 summary: Read what the scan found in a file and decide whether it may leave.
 audience: [approver]
 duration_min: 5
+requires: "!home"
 steps:
   - title: Waiting downloads
     body: "Downloads waiting for you are under **My approvals**, in **Download approvals**, each with the scan's findings."

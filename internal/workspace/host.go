@@ -21,6 +21,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/ownpage"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -33,7 +34,7 @@ const workerPage = "/out/vs/workbench/services/extensions/worker/webWorkerExtens
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	short, app, rest, ok := s.Route(r)
 	if !ok {
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 		return
 	}
 	h := w.Header()
@@ -59,7 +60,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ig, v, key, ok := s.visitor(r, short, app)
 	running := ig.Status == "running" && ig.Ip != nil && !ig.NetworkCutAt.Valid
 	if !ok || v.ended && running {
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 		return
 	}
 	if v.Role != Owner {
@@ -70,14 +71,18 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !running {
-		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig, *v))
+		s.page(w, r, http.StatusServiceUnavailable, notRunning, s.about(r.Context(), ig, *v))
 		return
 	}
 	if !slices.Contains(v.opens(ig), app) {
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 		return
 	}
-	if !ownpage.Asks(r, s.origin(site(short, app))) {
+	own := s.origin(site(short, app))
+	if s.cfg.Ports != nil {
+		own = homeports.Origin(r)
+	}
+	if !ownpage.Asks(r, own) {
 		http.Error(w, "This request must come from the workspace's own page.", http.StatusForbidden)
 		return
 	}
@@ -87,7 +92,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if why != "" {
-		s.page(w, http.StatusForbidden, blocked, map[string]string{"Why": why})
+		s.page(w, r, http.StatusForbidden, blocked, map[string]string{"Why": why})
 		return
 	}
 	switch {
@@ -147,7 +152,7 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	now := s.Now()
 	t, err := q.BurnWorkspaceTicket(ctx, store.BurnWorkspaceTicketParams{Hash: hashOf(r.URL.Query().Get("ticket")), Now: at(now)})
 	if errors.Is(err, pgx.ErrNoRows) {
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 		return
 	}
 	if err != nil {
@@ -156,12 +161,12 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	}
 	ig, err := q.IglooByID(ctx, t.IglooID)
 	if err != nil || ig.ShortID.String != short || t.App != app || subtle.ConstantTimeCompare(t.AgentHash, hashOf(r.UserAgent())) != 1 {
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 		return
 	}
 	session, err := s.sessions.SessionByKey(ctx, t.SessionHash)
 	if err != nil || session.UserID != t.UserID.String() {
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 		return
 	}
 	v, ok, err := s.visitorOf(ctx, session, ig)
@@ -170,7 +175,7 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 		return
 	}
 	if !ok {
-		s.page(w, http.StatusNotFound, notFound, nil)
+		s.page(w, r, http.StatusNotFound, notFound, nil)
 		return
 	}
 	var ip string
@@ -203,9 +208,12 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	s.record(ctx, audit.Event{Actor: audit.Actor{UserID: t.UserID.String(), IP: ip, UserAgent: r.UserAgent()}, Action: "igloo.app.session_start", TargetType: "igloo",
 		TargetID: ig.ID.String(), Outcome: audit.Success, Details: details})
 	at := site(short, app)
-	http.SetCookie(w, &http.Cookie{
-		Name: s.cookieName(at), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	if s.cfg.Ports != nil {
+		homeports.Greet(w, r, at)
+	}
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: only a home without HTTPS has a cookie that is not Secure (D-978)
+		Name: s.cookieName(r, at), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
+		HttpOnly: true, Secure: s.cfg.Ports == nil || r.TLS != nil, SameSite: http.SameSiteLaxMode,
 	})
 	next := "/"
 	// Only a port preview's proxy path, never an address elsewhere.
@@ -270,7 +278,7 @@ func (s *Service) record(ctx context.Context, e audit.Event) {
 // session whose main session still lasts, checked again every recheck
 // interval. Everyone but the owner is checked as often as a socket is.
 func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, *visit, []byte, bool) {
-	c, err := r.Cookie(s.cookieName(site(short, app)))
+	c, err := r.Cookie(s.cookieName(r, site(short, app)))
 	if err != nil {
 		return store.Igloo{}, nil, nil, false
 	}
@@ -415,6 +423,9 @@ func (s *Service) reverse(target *url.URL, ig store.Igloo, v Visitor) *httputil.
 			}
 		},
 		ModifyResponse: func(res *http.Response) error {
+			if s.cfg.Ports != nil {
+				homeports.Clean(res.Header)
+			}
 			if v.guest() && app == "jupyterlab" {
 				if err := s.guestContents(res, v); err != nil {
 					return err
@@ -473,24 +484,24 @@ func (s *Service) checked(res *http.Response, ig store.Igloo, app, name string, 
 	return nil
 }
 
-func (s *Service) about(ig store.Igloo, v visit) map[string]string {
-	about := map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.cfg.BaseURL + "/?igloo=" + ig.ID.String()}
+func (s *Service) about(ctx context.Context, ig store.Igloo, v visit) map[string]string {
+	about := map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.iglu(ctx) + "/?igloo=" + ig.ID.String()}
 	if v.guest() {
-		about["Session"] = s.cfg.BaseURL + v.as.Page
+		about["Session"] = s.iglu(ctx) + v.as.Page
 	}
 	return about
 }
 
 func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 	slog.ErrorContext(r.Context(), "the workspace host failed", "event", "workspace.failed", "error", err.Error())
-	s.page(w, http.StatusInternalServerError, unreachable, map[string]string{"Name": "this igloo"})
+	s.page(w, r, http.StatusInternalServerError, unreachable, map[string]string{"Name": "this igloo"})
 }
 
-func (s *Service) page(w http.ResponseWriter, status int, t *template.Template, data map[string]string) {
+func (s *Service) page(w http.ResponseWriter, r *http.Request, status int, t *template.Template, data map[string]string) {
 	if data == nil {
 		data = map[string]string{}
 	}
-	data["Iglu"] = s.cfg.BaseURL
+	data["Iglu"] = s.iglu(r.Context())
 	render(w, status, t, data)
 }
 

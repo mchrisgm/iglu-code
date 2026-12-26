@@ -1,0 +1,50 @@
+name: Real identity provider
+
+# Iglu against a real authentik and a real OpenBao in containers (extension spec
+# §41.2). It takes longer than the main tests, so it runs every night, and on
+# pull requests that touch sign-in, SCIM or secrets.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/test-idp.yml
+      - Makefile
+      - deploy/test-idp/**
+      - internal/api/auth*.go
+      - internal/api/companysignin*.go
+      - internal/api/scim*.go
+      - internal/api/signintest*.go
+      - internal/identity/**
+      - internal/idptest/**
+      - internal/openid/**
+      - internal/scim/**
+      - internal/secrets/**
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-idp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-idp:
+    name: make test-idp
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned by commit; the comment names the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make test-idp

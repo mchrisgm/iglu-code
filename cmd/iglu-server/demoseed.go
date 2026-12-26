@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -805,6 +806,13 @@ func seedDemoFresh(ctx context.Context, pool *pgxpool.Pool) error {
 // §41.1).
 const demoOIDC = "oidc"
 
+// The demos of the home specification (§51): one person at home, and an Iglu
+// that nobody has set up.
+const (
+	demoHome       = "home"
+	demoFirstStart = "first-start"
+)
+
 // seedDemoOIDC moves the people and groups of the lean data from the mock Entra
 // tenant to the mock OpenID Connect provider at issuer, once.
 func seedDemoOIDC(ctx context.Context, pool *pgxpool.Pool, issuer string) error {
@@ -891,6 +899,9 @@ func restoreDemoContainers(ctx context.Context, pool *pgxpool.Pool, pve *proxmox
 	}
 	for _, c := range all {
 		if _, err := pve.Clone(ctx, proxmox.CloneRequest{Node: proxmox.FakeNode, Template: c.template, NewID: c.vmid, Hostname: "iglu-" + c.name}); err != nil {
+			return err
+		}
+		if err := pve.Configure(ctx, proxmox.FakeNode, c.vmid, url.Values{"tags": {"iglu"}}); err != nil {
 			return err
 		}
 		if c.running {

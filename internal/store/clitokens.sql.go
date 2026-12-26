@@ -13,34 +13,42 @@ import (
 )
 
 const cLIToken = `-- name: CLIToken :one
-SELECT t.id, t.user_id, t.scopes, t.created_at, t.last_used_at, u.display_name, u.email
+SELECT t.id, t.user_id, t.kind, t.scopes, t.auth_provider, t.authenticated_at, t.created_at, t.last_used_at, u.display_name, u.email
 FROM cli_tokens t JOIN users u ON u.id = t.user_id
-WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.token_expires_at > $2 AND u.status = 'active'
+WHERE t.token_hash = $1 AND (t.kind <> 'command') = $2::boolean AND t.revoked_at IS NULL AND t.token_expires_at > $3 AND u.status = 'active'
 `
 
 type CLITokenParams struct {
 	TokenHash []byte
+	Assistant bool
 	Now       pgtype.Timestamptz
 }
 
 type CLITokenRow struct {
-	ID          pgtype.UUID
-	UserID      pgtype.UUID
-	Scopes      []string
-	CreatedAt   pgtype.Timestamptz
-	LastUsedAt  pgtype.Timestamptz
-	DisplayName string
-	Email       pgtype.Text
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	Kind            string
+	Scopes          []string
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	LastUsedAt      pgtype.Timestamptz
+	DisplayName     string
+	Email           pgtype.Text
 }
 
-// The person and scopes behind an access token that still holds.
+// The person and scopes behind an access token that still holds: one of the
+// iglu command, or one of an assistant.
 func (q *Queries) CLIToken(ctx context.Context, arg CLITokenParams) (CLITokenRow, error) {
-	row := q.db.QueryRow(ctx, cLIToken, arg.TokenHash, arg.Now)
+	row := q.db.QueryRow(ctx, cLIToken, arg.TokenHash, arg.Assistant, arg.Now)
 	var i CLITokenRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.Kind,
 		&i.Scopes,
+		&i.AuthProvider,
+		&i.AuthenticatedAt,
 		&i.CreatedAt,
 		&i.LastUsedAt,
 		&i.DisplayName,
@@ -50,7 +58,7 @@ func (q *Queries) CLIToken(ctx context.Context, arg CLITokenParams) (CLITokenRow
 }
 
 const cLITokensOf = `-- name: CLITokensOf :many
-SELECT id, scopes, machine, os, client_version, ip, created_at, last_used_at, expires_at FROM cli_tokens
+SELECT id, kind, scopes, machine, os, client_version, ip, auth_provider, authenticated_at, created_at, last_used_at, expires_at FROM cli_tokens
 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
 ORDER BY last_used_at DESC, id
 `
@@ -61,15 +69,18 @@ type CLITokensOfParams struct {
 }
 
 type CLITokensOfRow struct {
-	ID            pgtype.UUID
-	Scopes        []string
-	Machine       string
-	Os            string
-	ClientVersion string
-	Ip            *netip.Addr
-	CreatedAt     pgtype.Timestamptz
-	LastUsedAt    pgtype.Timestamptz
-	ExpiresAt     pgtype.Timestamptz
+	ID              pgtype.UUID
+	Kind            string
+	Scopes          []string
+	Machine         string
+	Os              string
+	ClientVersion   string
+	Ip              *netip.Addr
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	LastUsedAt      pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
 }
 
 func (q *Queries) CLITokensOf(ctx context.Context, arg CLITokensOfParams) ([]CLITokensOfRow, error) {
@@ -83,11 +94,14 @@ func (q *Queries) CLITokensOf(ctx context.Context, arg CLITokensOfParams) ([]CLI
 		var i CLITokensOfRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Kind,
 			&i.Scopes,
 			&i.Machine,
 			&i.Os,
 			&i.ClientVersion,
 			&i.Ip,
+			&i.AuthProvider,
+			&i.AuthenticatedAt,
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.ExpiresAt,
@@ -100,6 +114,35 @@ func (q *Queries) CLITokensOf(ctx context.Context, arg CLITokensOfParams) ([]CLI
 		return nil, err
 	}
 	return items, nil
+}
+
+const confirmAssistant = `-- name: ConfirmAssistant :execrows
+UPDATE cli_tokens SET auth_provider = $1, authenticated_at = $2
+WHERE id = $3 AND user_id = $4 AND kind <> 'command' AND revoked_at IS NULL AND expires_at > $5
+`
+
+type ConfirmAssistantParams struct {
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	Now             pgtype.Timestamptz
+}
+
+// The person has shown again that it is them, for the admin rights of their
+// assistant.
+func (q *Queries) ConfirmAssistant(ctx context.Context, arg ConfirmAssistantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmAssistant,
+		arg.AuthProvider,
+		arg.AuthenticatedAt,
+		arg.ID,
+		arg.UserID,
+		arg.Now,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const decideDeviceCode = `-- name: DecideDeviceCode :one
@@ -152,6 +195,83 @@ DELETE FROM device_codes WHERE device_hash = $1
 func (q *Queries) DeleteDeviceCode(ctx context.Context, deviceHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteDeviceCode, deviceHash)
 	return err
+}
+
+const insertAssistantCode = `-- name: InsertAssistantCode :exec
+INSERT INTO assistant_codes (code_hash, user_id, scopes, client_hash, name, redirect_uri, challenge, auth_provider, authenticated_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`
+
+type InsertAssistantCodeParams struct {
+	CodeHash        []byte
+	UserID          pgtype.UUID
+	Scopes          []string
+	ClientHash      []byte
+	Name            string
+	RedirectUri     string
+	Challenge       string
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+}
+
+func (q *Queries) InsertAssistantCode(ctx context.Context, arg InsertAssistantCodeParams) error {
+	_, err := q.db.Exec(ctx, insertAssistantCode,
+		arg.CodeHash,
+		arg.UserID,
+		arg.Scopes,
+		arg.ClientHash,
+		arg.Name,
+		arg.RedirectUri,
+		arg.Challenge,
+		arg.AuthProvider,
+		arg.AuthenticatedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const insertAssistantToken = `-- name: InsertAssistantToken :one
+INSERT INTO cli_tokens (user_id, kind, scopes, token_hash, token_expires_at, refresh_hash, client_hash, machine, os, client_version, ip, auth_provider, authenticated_at, created_at, last_used_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '', '', $9, $10, $11, $12, $12, $13)
+RETURNING id
+`
+
+type InsertAssistantTokenParams struct {
+	UserID          pgtype.UUID
+	Kind            string
+	Scopes          []string
+	TokenHash       []byte
+	TokenExpiresAt  pgtype.Timestamptz
+	RefreshHash     []byte
+	ClientHash      []byte
+	Name            string
+	Ip              *netip.Addr
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	Now             pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+}
+
+func (q *Queries) InsertAssistantToken(ctx context.Context, arg InsertAssistantTokenParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertAssistantToken,
+		arg.UserID,
+		arg.Kind,
+		arg.Scopes,
+		arg.TokenHash,
+		arg.TokenExpiresAt,
+		arg.RefreshHash,
+		arg.ClientHash,
+		arg.Name,
+		arg.Ip,
+		arg.AuthProvider,
+		arg.AuthenticatedAt,
+		arg.Now,
+		arg.ExpiresAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertCLIToken = `-- name: InsertCLIToken :one
@@ -229,12 +349,14 @@ const lockCLIRefresh = `-- name: LockCLIRefresh :one
 SELECT t.id, t.user_id, u.display_name, t.scopes, t.expires_at, (t.refresh_hash = $1::bytea)::boolean AS current
 FROM cli_tokens t JOIN users u ON u.id = t.user_id
 WHERE (t.refresh_hash = $1::bytea OR t.spent_refresh_hash = $1::bytea)
-  AND t.revoked_at IS NULL AND t.expires_at > $2 AND u.status = 'active'
+  AND t.client_hash IS NOT DISTINCT FROM $2::bytea
+  AND t.revoked_at IS NULL AND t.expires_at > $3 AND u.status = 'active'
 FOR UPDATE OF t
 `
 
 type LockCLIRefreshParams struct {
 	RefreshHash []byte
+	ClientHash  []byte
 	Now         pgtype.Timestamptz
 }
 
@@ -248,9 +370,10 @@ type LockCLIRefreshRow struct {
 }
 
 // The sign-in a refresh token belongs to, by its current token or the one
-// before.
+// before. client_hash is the assistant's that shows it, and null for the iglu
+// command.
 func (q *Queries) LockCLIRefresh(ctx context.Context, arg LockCLIRefreshParams) (LockCLIRefreshRow, error) {
-	row := q.db.QueryRow(ctx, lockCLIRefresh, arg.RefreshHash, arg.Now)
+	row := q.db.QueryRow(ctx, lockCLIRefresh, arg.RefreshHash, arg.ClientHash, arg.Now)
 	var i LockCLIRefreshRow
 	err := row.Scan(
 		&i.ID,
@@ -445,6 +568,15 @@ func (q *Queries) RotateCLIToken(ctx context.Context, arg RotateCLITokenParams) 
 	return err
 }
 
+const sweepAssistantCodes = `-- name: SweepAssistantCodes :exec
+DELETE FROM assistant_codes WHERE expires_at <= $1
+`
+
+func (q *Queries) SweepAssistantCodes(ctx context.Context, now pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, sweepAssistantCodes, now)
+	return err
+}
+
 const sweepCLITokens = `-- name: SweepCLITokens :exec
 DELETE FROM cli_tokens WHERE expires_at <= $1::timestamptz OR revoked_at <= $1::timestamptz
 `
@@ -461,6 +593,47 @@ DELETE FROM device_codes WHERE expires_at <= $1
 func (q *Queries) SweepDeviceCodes(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, sweepDeviceCodes, now)
 	return err
+}
+
+const takeAssistantCode = `-- name: TakeAssistantCode :one
+WITH taken AS (DELETE FROM assistant_codes WHERE code_hash = $1 RETURNING code_hash, user_id, scopes, client_hash, name, redirect_uri, challenge, auth_provider, authenticated_at, expires_at)
+SELECT taken.code_hash, taken.user_id, taken.scopes, taken.client_hash, taken.name, taken.redirect_uri, taken.challenge, taken.auth_provider, taken.authenticated_at, taken.expires_at, u.status AS user_status, u.display_name FROM taken JOIN users u ON u.id = taken.user_id
+`
+
+type TakeAssistantCodeRow struct {
+	CodeHash        []byte
+	UserID          pgtype.UUID
+	Scopes          []string
+	ClientHash      []byte
+	Name            string
+	RedirectUri     string
+	Challenge       string
+	AuthProvider    string
+	AuthenticatedAt pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	UserStatus      string
+	DisplayName     string
+}
+
+// A code works once, whatever comes of it.
+func (q *Queries) TakeAssistantCode(ctx context.Context, codeHash []byte) (TakeAssistantCodeRow, error) {
+	row := q.db.QueryRow(ctx, takeAssistantCode, codeHash)
+	var i TakeAssistantCodeRow
+	err := row.Scan(
+		&i.CodeHash,
+		&i.UserID,
+		&i.Scopes,
+		&i.ClientHash,
+		&i.Name,
+		&i.RedirectUri,
+		&i.Challenge,
+		&i.AuthProvider,
+		&i.AuthenticatedAt,
+		&i.ExpiresAt,
+		&i.UserStatus,
+		&i.DisplayName,
+	)
+	return i, err
 }
 
 const touchCLIToken = `-- name: TouchCLIToken :exec

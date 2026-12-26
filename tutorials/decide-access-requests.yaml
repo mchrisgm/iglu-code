@@ -4,6 +4,7 @@ title: Review and decide access requests
 summary: Approve or refuse what people in your groups ask for.
 audience: [group_owner, approver]
 duration_min: 4
+requires: "!home"
 steps:
   - title: Your queue
     body: "**Requests** lists what is waiting for you, oldest first, with who asked, for what and why."

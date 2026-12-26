@@ -230,10 +230,10 @@ var policyFields = []Definition{
 	// AI assistants.
 	policy(Definition{Key: "ai.ai_providers", Label: "AI providers", Help: "The AI assistants an igloo may reach, by provider ID from the catalogue. Empty means none.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, PickFromGlobs: true, Category: "ai_assistants", Subcategory: "Providers", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
-	policy(Definition{Key: "ai.mcp", Label: "Iglu for AI tools on laptops", Help: "Whether AI tools on a person's laptop may use Iglu through the iglu command: not at all, to read, or to act as well. What they read, such as igloo names and statuses, goes to the AI service the person uses.",
-		Type: TypeEnum, Allowed: []string{"off", "read", "actions"}, Default: "off", Category: "ai_assistants", Subcategory: "Laptop AI tools", Merge: MergeMostPermissive, Control: ControlHard}),
-	policy(Definition{Key: "ai.mcp_logs", Label: "Job logs for AI tools", Help: "Whether AI tools on a person's laptop may read the last 200 lines of their jobs' logs, with secrets masked. What they read goes to the AI service the person uses.",
-		Type: TypeBool, Default: false, Category: "ai_assistants", Subcategory: "Laptop AI tools", Merge: MergeOr, Control: ControlHard}),
+	policy(Definition{Key: "ai.mcp", Label: "Iglu for AI assistants", Help: "What a person's own AI assistant may do in Iglu when they connect it: nothing (off), read names and statuses (read), also start and finish igloos and run saved jobs (actions), or all that the person may do (full), which includes making igloos, reading and changing their files and running commands in them. What it reads goes to the AI service the person uses.",
+		Type: TypeEnum, Allowed: []string{"off", "read", "actions", "full"}, Default: "off", Category: "ai_assistants", Subcategory: "Iglu for assistants", Merge: MergeMostPermissive, Control: ControlHard}),
+	policy(Definition{Key: "ai.mcp_logs", Label: "Job logs for AI assistants", Help: "Whether a person's AI assistant may read the last 200 lines of their jobs' logs, with secrets masked. With ai.mcp at full it always may. What it reads goes to the AI service the person uses.",
+		Type: TypeBool, Default: false, Category: "ai_assistants", Subcategory: "Iglu for assistants", Merge: MergeOr, Control: ControlHard}),
 
 	// Secrets.
 	policy(Definition{Key: "secrets.secret_names", Label: "Secrets", Help: "The secrets from the firm's secrets store that an igloo may receive, by name or glob.",

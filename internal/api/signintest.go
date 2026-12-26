@@ -257,6 +257,11 @@ func (s *Server) badProviders(ctx context.Context, changed map[string]json.RawMe
 		after("identity.login_providers", &next), after("identity.link_only_providers", &only)); err != nil {
 		return "", err
 	}
+	if was, err := s.identity.Company(ctx); err != nil {
+		return "", err
+	} else if atHome := was == identity.Home; atHome != (company == identity.Home) || !atHome && slices.Contains(append(slices.Clone(next), only...), identity.Home) {
+		return "Whether Iglu is for one person at home is chosen in the first start only. It cannot be changed here.", nil
+	}
 	if !slices.Contains(next, company) {
 		// Roles count only in a session of the company sign-in (D-040).
 		name := s.providerName(company)

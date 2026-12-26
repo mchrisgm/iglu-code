@@ -39,7 +39,7 @@ func (i *iglu) store(t *testing.T) {
 	for name, url := range builds {
 		all.Go(func() {
 			file := filepath.Join(dir, name)
-			if out, err := exec.CommandContext(t.Context(), "curl.exe", "--fail", "--silent", "--show-error", "--location", "--retry", "3", "--output", file, url).CombinedOutput(); err != nil {
+			if out, err := exec.CommandContext(t.Context(), "curl.exe", "--fail", "--silent", "--show-error", "--location", "--retry", "3", "--retry-all-errors", "--output", file, url).CombinedOutput(); err != nil {
 				t.Errorf("%s: %v, %s", url, err, out)
 				return
 			}
@@ -147,6 +147,12 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 	})
 
 	t.Run("kernels", func(t *testing.T) {
+		proxy(t, i)
+		// A package that did not arrive: R installs the ones that need it all the same.
+		must(t, os.Rename(`C:\ProgramData\Iglu\runtimes\r\4.6.2\library\fastmap`, `C:\iglu-test\fastmap`))
+		if got, err := c.ApplyRuntimes(ctx, req); err != nil || len(got.Kernels) != 4 {
+			t.Errorf("applied again: %+v, %v", got, err)
+		}
 		must(t, os.WriteFile(filepath.Join(work, "py.ipynb"), []byte(notebook("import sys; print('kernel', sys.version_info[:3])")), 0o644))
 		must(t, os.WriteFile(filepath.Join(work, "r.ipynb"), []byte(notebook("cat('kernel', R.version.string)")), 0o644))
 		i.answers(t, c, '8', "papermill --no-progress-bar -k python-3.12.16 py.ipynb py-out.ipynb", "papermill --no-progress-bar -k r-4.6.2 r.ipynb r-out.ipynb")
@@ -165,7 +171,8 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 	})
 
 	t.Run("Ctrl+C stops what R does, and not R", func(t *testing.T) {
-		typed(t, "work>", "R.exe --vanilla\r", "to quit R", "repeat { cat(40+2); Sys.sleep(1) }\r", "42", "\x03", ">", "cat(50+5)\r", "55")
+		// R writes its prompt over a line that has not ended, so the answer is a whole line.
+		typed(t, "work>", "R.exe --vanilla\r", "to quit R", "repeat { cat(40+2); Sys.sleep(1) }\r", "42", "\x03", ">", "50+5\r", "55")
 	})
 
 	t.Run("setup steps", func(t *testing.T) {

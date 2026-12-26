@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } fro
 import { ApiError, deleteJSON, getJSON, postJSON, sendOnce, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { useAtHome } from './atHome'
 import { MonthSoFar } from './MonthSoFar'
 import type { PickedRepo } from './Repositories'
 import { page } from '../page'
@@ -90,6 +91,15 @@ export function Dashboard() {
     return () => clearInterval(timer)
   }, [every])
 
+  // Igloos need a Proxmox server, which a home's first start can leave for later (home spec §45.3).
+  const [unconnected, setUnconnected] = useState(false)
+  const none = igloos?.length === 0
+  useEffect(() => {
+    // Without an answer the dashboard stays as it is, and making an igloo says what is wrong.
+    if (me.home && none) getJSON<components['schemas']['HomeSettings']>('/api/home').then((h) => setUnconnected(!h.proxmox.connected), () => undefined)
+  }, [me.home, none])
+  const noServer = none && unconnected
+
   // Cards group by project (spec §10.1) once any igloo is in one; without the names they stay one list.
   const inProjects = igloos?.some((i) => i.project_id) ?? false
   useEffect(() => {
@@ -170,9 +180,9 @@ export function Dashboard() {
           ))}
         </ul>
       )}
-      <Offers me={me.id} turn={offersTurn} onOpen={setOffer} onArrived={load} />
+      {!me.home && <Offers me={me.id} turn={offersTurn} onOpen={setOffer} onArrived={load} />}
       <MonthSoFar />
-      {igloos && (
+      {igloos && !noServer && (
         <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
           <span className="rows__meta">Quick start:</span>
           {quickStarts(first?.persona ?? '').map((q) => (
@@ -196,6 +206,17 @@ export function Dashboard() {
         ) : (
           <Skeleton label="Loading your igloos" />
         )
+      ) : noServer ? (
+        <EmptyState
+          title="Connect your Proxmox server"
+          action={
+            <Link to="/home-settings/proxmox" className="btn btn--primary" data-tour="connect-proxmox">
+              Connect Proxmox
+            </Link>
+          }
+        >
+          Igloos are your workspaces, and they run on it. You can make the first one as soon as it is connected.
+        </EmptyState>
       ) : igloos.length === 0 ? (
         <EmptyState title="No igloos yet" action={newButton}>
           You’re signed in as {me.display_name}. An igloo is your own workspace, with your repositories and tools in it.
@@ -271,6 +292,7 @@ type CardProps = {
 }
 
 function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, onTransfer, deepLink, askFinish, onFinishAsked }: CardProps) {
+  const atHome = useAtHome()
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
@@ -380,7 +402,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
         </dd>
         <dt>Repositories</dt>
         <dd>{repoText(igloo.repos)}</dd>
-        {igloo.policy_versions.length > 0 && (
+        {!atHome && igloo.policy_versions.length > 0 && (
           <>
             <dt>Policies</dt>
             <dd data-tour="igloo-policies">{policyText(igloo.policy_versions)}</dd>
@@ -612,12 +634,12 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, o
                   Export
                 </Button>
               )}
-              {can.savePoints && !igloo.practice && igloo.workspace_kind !== 'vm_linux' && (
+              {!atHome && can.savePoints && !igloo.practice && igloo.workspace_kind !== 'vm_linux' && (
                 <Button variant="ghost" onClick={() => setPublishing(true)} data-tour="igloo-save-as-template">
                   Save as team template
                 </Button>
               )}
-              {(can.savePoints || igloo.status === 'archived') && !igloo.practice && (
+              {!atHome && (can.savePoints || igloo.status === 'archived') && !igloo.practice && (
                 <Button variant="ghost" onClick={onTransfer} data-tour="igloo-transfer">
                   Transfer
                 </Button>

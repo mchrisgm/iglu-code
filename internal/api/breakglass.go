@@ -18,6 +18,9 @@ func (s *Server) SignInBreakGlass(ctx context.Context, request SignInBreakGlassR
 	if s.signInLimited(ctx) {
 		return SignInBreakGlass429JSONResponse(tooManySignIns), nil
 	}
+	if s.home != nil {
+		return SignInBreakGlass401JSONResponse{breakGlassRefused}, nil // one person, who has a passcode (D-977)
+	}
 	x := ctx.Value(exchangeKey{}).(exchange)
 	token, err := s.identity.SignInBreakGlass(ctx, request.Body.Password, request.Body.Code,
 		identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)})
@@ -29,7 +32,7 @@ func (s *Server) SignInBreakGlass(ctx context.Context, request SignInBreakGlassR
 	if err != nil {
 		return nil, err
 	}
-	if old, err := x.r.Cookie(sessionCookie); err == nil {
+	if old, err := x.cookie(sessionCookie); err == nil {
 		if err := s.identity.SignOut(ctx, old.Value); err != nil {
 			slog.ErrorContext(ctx, "cannot end the replaced session", "event", "auth.session_end_failed", "error", err.Error())
 		}

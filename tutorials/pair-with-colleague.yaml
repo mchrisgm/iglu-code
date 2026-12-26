@@ -4,7 +4,7 @@ title: Pair with a colleague
 summary: Let a colleague watch or edit with you in your igloo.
 audience: [developer]
 duration_min: 4
-requires: "collab.collaboration != 'off'"
+requires: "!home && collab.collaboration != 'off'"
 steps:
   - title: Invite
     body: "From your igloo's page, choose **Share** and pick a colleague. They see what you see."

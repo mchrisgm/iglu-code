@@ -17,12 +17,29 @@ type HelpSection struct {
 	Title  string
 	Routes []string
 	Body   string
+	// For is "company" or "home" when the section is for one of them alone
+	// (home spec §44.3).
+	For string
 }
 
-var routesComment = regexp.MustCompile(`(?m)^<!--\s*routes:([^>]*)-->\s*$`)
+var (
+	routesComment = regexp.MustCompile(`(?m)^<!--\s*routes:([^>]*)-->\s*$`)
+	forComment    = regexp.MustCompile(`(?m)^<!--\s*for: (company|home)\s*-->\s*$`)
+)
 
 // Help is the embedded user guide split into its "## " sections, parsed once.
 var Help = sync.OnceValue(func() []HelpSection { return parseHelp(string(docs.UserGuide)) })
+
+// HelpOf is the guide for a company, or for one person at home.
+func HelpOf(home bool) []HelpSection {
+	var out []HelpSection
+	for _, s := range Help() {
+		if s.For == "" || (s.For == "home") == home {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
 func parseHelp(guide string) []HelpSection {
 	var out []HelpSection
@@ -32,6 +49,10 @@ func parseHelp(guide string) []HelpSection {
 		s := HelpSection{ID: slug(title), Title: strings.TrimSpace(title)}
 		if m := routesComment.FindStringSubmatch(body); m != nil {
 			s.Routes = strings.Fields(m[1])
+			body = strings.Replace(body, m[0], "", 1)
+		}
+		if m := forComment.FindStringSubmatch(body); m != nil {
+			s.For = m[1]
 			body = strings.Replace(body, m[0], "", 1)
 		}
 		s.Body = strings.TrimSpace(body)

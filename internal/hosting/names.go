@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,7 +34,7 @@ type Name struct {
 // CheckName says whether owner may give one of their sites the name: site
 // is the site being renamed, or empty for a new one.
 func (s *Service) CheckName(ctx context.Context, owner, site, name string) (Name, error) {
-	out := Name{Name: name, Address: s.Address(name)}
+	out := Name{Name: name, Address: s.Address(ctx, name)}
 	why, err := s.nameProblem(ctx, store.New(s.pool), owner, site, name)
 	out.Problem, out.Available = why, why == "" && err == nil
 	return out, err
@@ -117,13 +118,37 @@ func (s *Service) inGroup(ctx context.Context, user, group string) (bool, error)
 	return slices.ContainsFunc(held, func(g GroupRef) bool { return g.ID == group }), nil
 }
 
-// Address is a name's LAN address, or empty while no web zone is set.
-func (s *Service) Address(name string) string {
+// Address is a name's LAN address, or empty while no web zone is set. At home
+// it is the port of the site with that name, if there is one.
+func (s *Service) Address(ctx context.Context, name string) string {
+	if s.Ports != nil {
+		site, err := store.New(s.pool).SiteByName(ctx, name)
+		if err != nil {
+			return ""
+		}
+		return s.addressOf(ctx, site)
+	}
 	zone := s.zone()
 	if zone == "" || name == "" {
 		return ""
 	}
 	return s.origin(name, zone) + "/"
+}
+
+// addressOf is Address for a site. At home one that has ended has none.
+func (s *Service) addressOf(ctx context.Context, site store.Site) string {
+	if s.Ports == nil {
+		return s.Address(ctx, site.Name)
+	}
+	if site.EndedAt.Valid {
+		return ""
+	}
+	origin, err := s.Ports.Site(ctx, site.ID)
+	if err != nil {
+		slog.ErrorContext(ctx, "a site has no port", "event", "hosting.port_failed", "site_id", site.ID.String(), "error", err.Error())
+		return ""
+	}
+	return origin + "/"
 }
 
 // origin is a site's scheme and host: https on the firm's LAN, and in mock
@@ -151,6 +176,15 @@ func (s *Service) At(ctx context.Context, host string) (store.Site, error) {
 		err = ErrNotFound
 	}
 	return site, err
+}
+
+// under is what the addresses of sites end in: the web zone, or a home's own
+// host. It is empty while there is nothing to host sites under.
+func (s *Service) under(ctx context.Context) string {
+	if s.Ports != nil {
+		return s.Ports.Host(ctx)
+	}
+	return s.zone()
 }
 
 func (s *Service) zone() string {

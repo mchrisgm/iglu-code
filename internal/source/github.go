@@ -26,6 +26,9 @@ type GitHubConfig struct {
 	// Orgs are the firm's organisations (GITHUB_ORGS): only installations
 	// of the GitHub App on these are listed.
 	Orgs []string
+	// Personal is for a home, where the token is one that the owner made
+	// (home spec §46.3): everything it reaches is listed, whoever it belongs to.
+	Personal bool
 }
 
 // GitHubProvider lists repositories through the firm's GitHub App, as the
@@ -34,9 +37,10 @@ type GitHubConfig struct {
 // /user/installations/{id}/repositories). GitHub enforces org SSO and
 // repository permissions.
 type GitHubProvider struct {
-	api    string
-	orgs   []string
-	client *http.Client
+	api      string
+	orgs     []string
+	personal bool
+	client   *http.Client
 }
 
 // NewGitHub returns a GitHub provider.
@@ -45,7 +49,7 @@ func NewGitHub(cfg GitHubConfig) *GitHubProvider {
 	if api == "" {
 		api = "https://api.github.com"
 	}
-	return &GitHubProvider{api: strings.TrimSuffix(api, "/"), orgs: cfg.Orgs, client: &http.Client{Timeout: 15 * time.Second, Transport: metrics.Transport{System: metrics.To(metrics.GitHub)}}}
+	return &GitHubProvider{api: strings.TrimSuffix(api, "/"), orgs: cfg.Orgs, personal: cfg.Personal, client: &http.Client{Timeout: 15 * time.Second, Transport: metrics.Transport{System: metrics.To(metrics.GitHub)}}}
 }
 
 // githubPages bounds how many pages of 100 are read per list.
@@ -54,8 +58,22 @@ func NewGitHub(cfg GitHubConfig) *GitHubProvider {
 // raise it, or add a search box, if a firm ever hits it.
 const githubPages = 50
 
+// githubListed is a repository as GitHub's lists have it.
+type githubListed struct {
+	githubRepo
+	Permissions struct {
+		Push bool `json:"push"`
+	} `json:"permissions"`
+}
+
 // Repos implements Provider.
 func (g *GitHubProvider) Repos(ctx context.Context, token string) ([]Repo, error) {
+	if g.personal {
+		return g.list(func(page string) (got []githubListed, err error) {
+			err = g.get(ctx, token, "/user/repos?per_page=100&page="+page, &got)
+			return got, err
+		})
+	}
 	var installs struct {
 		Installations []struct {
 			ID      int64 `json:"id"`
@@ -72,37 +90,34 @@ func (g *GitHubProvider) Repos(ctx context.Context, token string) ([]Repo, error
 		if !slices.ContainsFunc(g.orgs, func(o string) bool { return strings.EqualFold(o, in.Account.Login) }) {
 			continue
 		}
-		for page := 1; page <= githubPages; page++ {
+		found, err := g.list(func(page string) ([]githubListed, error) {
 			var got struct {
-				Repositories []struct {
-					Name          string `json:"name"`
-					FullName      string `json:"full_name"`
-					Private       bool   `json:"private"`
-					DefaultBranch string `json:"default_branch"`
-					CloneURL      string `json:"clone_url"`
-					HTMLURL       string `json:"html_url"`
-					Owner         struct {
-						Login string `json:"login"`
-					} `json:"owner"`
-					Permissions struct {
-						Push bool `json:"push"`
-					} `json:"permissions"`
-				} `json:"repositories"`
+				Repositories []githubListed `json:"repositories"`
 			}
-			path := "/user/installations/" + strconv.FormatInt(in.ID, 10) + "/repositories?per_page=100&page=" + strconv.Itoa(page)
-			if err := g.get(ctx, token, path, &got); err != nil {
-				return nil, err
-			}
-			for _, r := range got.Repositories {
-				repos = append(repos, Repo{
-					Provider: GitHub, Org: r.Owner.Login, Name: r.Name, FullName: r.FullName,
-					CloneURL: r.CloneURL, WebURL: r.HTMLURL, DefaultBranch: r.DefaultBranch,
-					Private: r.Private, CanPush: r.Permissions.Push,
-				})
-			}
-			if len(got.Repositories) < 100 {
-				break
-			}
+			err := g.get(ctx, token, "/user/installations/"+strconv.FormatInt(in.ID, 10)+"/repositories?per_page=100&page="+page, &got)
+			return got.Repositories, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		repos = append(repos, found...)
+	}
+	return repos, nil
+}
+
+// list reads a list of repositories page by page.
+func (g *GitHubProvider) list(read func(page string) ([]githubListed, error)) ([]Repo, error) {
+	repos := []Repo{}
+	for page := 1; page <= githubPages; page++ {
+		got, err := read(strconv.Itoa(page))
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range got {
+			repos = append(repos, r.repo(r.Permissions.Push))
+		}
+		if len(got) < 100 {
+			break
 		}
 	}
 	return repos, nil

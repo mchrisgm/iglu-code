@@ -1,8 +1,8 @@
 import { clientAddress, expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 // Signing someone out everywhere ends their sessions in every test, so each
-// project signs out someone no other test uses.
-const people: Record<string, string> = { desktop: 'Frank Foster', 'phone-360': 'Jane Jones' }
+// project signs out someone whom no test uses at the same time.
+const people: Record<string, string> = { desktop: 'Quinn Quist', 'phone-360': 'Rita Rossi' }
 
 test('an admin sees who holds a role and signs one of them out everywhere', async ({ page, browser }, testInfo) => {
   const person = people[testInfo.project.name]

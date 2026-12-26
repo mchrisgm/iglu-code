@@ -1,7 +1,7 @@
 id: download-a-file
 version: 1
 title: Download a file (and what approval means)
-summary: Take a file out of your igloo, with approval where your firm asks for it.
+summary: Take a file out of your igloo, with approval where that is asked for.
 audience: [everyone]
 duration_min: 4
 requires: "features.file_download != 'off'"
@@ -10,8 +10,10 @@ steps:
     body: "In your igloo, choose **Download** on a file. Small, safe files come straight through."
   - title: When approval is needed
     body: "Some files need an approver to look first. Iglu scans them and tells you who is reviewing; you get a notice when it's decided."
+    when: "!home"
     complete_when: { event: download.requested, owner: me }
   - title: Your notices
     body: "The bell shows when a download is approved, with a link to fetch it."
     target: notifications-bell
     where: the bell in the top bar
+    when: "!home"

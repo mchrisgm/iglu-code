@@ -128,7 +128,7 @@ func (s *Server) FinishAdoPush(ctx context.Context, request FinishAdoPushRequest
 		location := "/profile?" + query
 		return FinishAdoPush302Response{Headers: FinishAdoPush302ResponseHeaders{Location: &location}}, nil
 	}
-	sent, _ := x.r.Cookie(loginCookie)
+	sent, _ := x.cookie(loginCookie)
 	setCookie(ctx, loginCookie, "", -1) // single use
 	session, signedIn := currentSession(ctx)
 	fail := func(code, reason string) (FinishAdoPushResponseObject, error) {

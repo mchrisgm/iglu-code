@@ -1,7 +1,7 @@
 import type { Me } from '../api/client'
 import type { components } from '../api/schema'
 import { seesRequests } from './accessView'
-import { adminSections, opens } from './adminNav'
+import { adminSections, homeSections, opens } from './adminNav'
 
 export type SearchResult = components['schemas']['SearchResult']
 export type SearchResults = components['schemas']['SearchResults']
@@ -88,7 +88,7 @@ export function staticOptions(me: Me): Option[] {
     ['Repos', '/repos'],
     ...(me.jobs ? ([['My jobs', '/jobs']] as [string, string][]) : []),
     ...(me.team_templates ? ([['Team templates', '/team-templates']] as [string, string][]) : []),
-    ['Shared with me', '/shared'],
+    ...(me.home ? [] : ([['Shared with me', '/shared']] as [string, string][])),
     ['Usage', '/usage'],
     ['Learn', '/learn'],
     ['Profile', '/profile'],
@@ -96,13 +96,14 @@ export function staticOptions(me: Me): Option[] {
     ...(seesRequests(me) ? ([['Requests', '/requests']] as [string, string][]) : []),
     ...(me.approvals > 0 ? ([['My approvals', '/approvals']] as [string, string][]) : []),
     ...(me.review_items > 0 ? ([['Reviews', '/reviews']] as [string, string][]) : []),
-    ...adminSections.filter((s) => opens(me, s)).map((s): [string, string] => [`Admin → ${s.name}`, s.to]),
+    ...(me.home ? homeSections : []).map((s): [string, string] => [`Home settings → ${s.name}`, s.to]),
+    ...adminSections.filter((s) => opens(me, s)).map((s): [string, string] => [`${me.home ? 'Home settings' : 'Admin'} → ${s.name}`, s.to]),
   ]
   return [
     { key: 'new-igloo', label: 'New igloo', act: { kind: 'new-igloo' } },
     { key: 'new-project', label: 'New project', act: { kind: 'go', to: '/projects/new' } },
     { key: 'finish-all', label: 'Finish all my running igloos', act: { kind: 'finish-all' } },
-    { key: 'report-problem', label: 'Report a problem', act: { kind: 'report-problem' } },
+    ...(me.home ? [] : [{ key: 'report-problem', label: 'Report a problem', act: { kind: 'report-problem' } } satisfies Option]),
     ...pages.map(([name, to]): Option => ({ key: `page:${to}`, label: `Go to ${name}`, act: { kind: 'go', to } })),
   ]
 }

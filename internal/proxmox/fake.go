@@ -573,6 +573,14 @@ func (f *Fake) Start(_ context.Context, node string, vmid int) (string, error) {
 	return f.setStatus("POST start", "start", node, vmid, "running")
 }
 
+// Running implements API.
+func (f *Fake) Running(_ context.Context, node string, vmid int) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET status", node, vmid)
+	return err == nil && c.Status == "running", err
+}
+
 // Shutdown implements API.
 func (f *Fake) Shutdown(_ context.Context, node string, vmid int, _ time.Duration) (string, error) {
 	return f.setStatus("POST shutdown", "shutdown", node, vmid, "stopped")

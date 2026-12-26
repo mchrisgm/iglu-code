@@ -33,7 +33,7 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 // and the rate limit sits inside the security headers so a 429 carries them.
 func (s *Server) chain(next http.Handler) http.Handler {
 	return withRequestID(s.withClientIP(withAccessLog(withRecovery(
-		s.withSecurityHeaders(s.withRateLimit(withBodyLimit(withSource(next))))))))
+		s.withSecurityHeaders(s.withRateLimit(withBodyLimit(withSource(s.withAddress(next)))))))))
 }
 
 // Internal wraps another listener's handler (the internal listener, spec
@@ -155,7 +155,11 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 			csp += "; media-src 'self' https://" + strings.Join(hosts, " https://") + ";"
 		}
 		h.Set("Content-Security-Policy", csp)
-		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		// A browser keeps HSTS for every port of a host, and a home may have one
+		// without HTTPS.
+		if s.home == nil && s.firstStart == nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -167,7 +171,11 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 // largeBodies are the routes that take an upload larger than maxBodyBytes,
 // with their own limit.
 var largeBodies = map[string]int64{"POST /api/admin/import/validate": maxBundleBytes,
-	"POST /api/admin/repo-templates/archives": projects.ArchiveMaxBytes, "POST /api/admin/tutorial-images": learning.MaxImageBytes + 1}
+	"POST /api/admin/repo-templates/archives": projects.ArchiveMaxBytes, "POST /api/admin/tutorial-images": learning.MaxImageBytes + 1, "POST /api/first-start/restore": maxBackupBytes}
+
+// maxBackupBytes is more than the database of a home, or of most companies,
+// takes in a backup. It is read as it comes, and kept nowhere.
+const maxBackupBytes = 64 << 30
 
 // withBodyLimit caps request bodies at maxBodyBytes, or a route's own limit
 // in largeBodies. Reading past the limit fails with *http.MaxBytesError and

@@ -252,3 +252,38 @@ func TestEveryActivityActionIsWritten(t *testing.T) {
 		}
 	}
 }
+
+// At home there is nobody to approve, to invite or to teach (home spec §44.3).
+func TestTutorialsAtHomeAreForOnePerson(t *testing.T) {
+	cat, err := Builtins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := Facts{Entitlements: policyDefaults(), Permissions: []string{"changes.approve", "groups.manage", "barriers.manage", "ops.emergency_stop", "settings.manage", "privacy.manage", "catalog.data.manage"}, Home: true}
+	for key, value := range map[string]string{"igloos.max_igloos": "5", "hosting.enabled": "true", "collab.collaboration": `"edit"`, "templates.publish_team": `"direct"`} {
+		f.Entitlements[key] = []byte(value)
+	}
+	for _, id := range []string{"approve-change", "approve-downloads", "decide-access-requests", "export-person-data", "group-and-policies", "handling-firm-data", "information-barrier", "install-packages",
+		"kill-switch-drill", "manage-team-quotas", "pair-with-colleague", "per-group-setting", "quarterly-access-review", "request-access", "retention-purge", "setup-wizard", "share-dashboard", "team-template"} {
+		if _, ok := cat[id]; !ok {
+			t.Errorf("there is no tutorial %s", id)
+		} else if cat[id].Offered(f) {
+			t.Errorf("%s is offered at home", id)
+		}
+	}
+	for _, id := range []string{"welcome", "first-igloo", "find-anything", "host-web-app", "add-data-source"} {
+		if !cat[id].Offered(f) {
+			t.Errorf("%s is not offered at home", id)
+		}
+	}
+	for id, tutorial := range cat {
+		if !tutorial.Offered(f) {
+			continue
+		}
+		for _, need := range tutorial.Prerequisites {
+			if !cat[need].Offered(f) {
+				t.Errorf("%s needs %s, which is not offered at home", id, need)
+			}
+		}
+	}
+}

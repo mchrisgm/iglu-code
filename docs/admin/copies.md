@@ -26,7 +26,8 @@ reach that the first may not.
 - It starts with the settings of the original. What the owner may no longer have is cut back, and the
   dialog says which settings those are. Its disk cannot be smaller than the original's.
 - It gets its own address, agent identity and secrets. Nothing that identifies the original to Iglu
-  stays in it.
+  stays in it. In Windows the copy still has the original's computer name when it first starts, and its own
+  from the next start on.
 - It has no data sources unless the owner picks them again and may still use them. It has no shares and no
   hosted sites. Jobs come along only when asked, and are turned off.
 - It counts against the owner's limits and waits for capacity like any new igloo.

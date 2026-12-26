@@ -21,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 )
@@ -85,6 +86,9 @@ type Service struct {
 	// edge's own port. On the LAN sites are https on the default port.
 	Plain bool
 	Port  string
+	// Ports gives each site a port in place of a name, at home (extension spec
+	// §47). Nil gives none.
+	Ports *homeports.Ports
 	// Keys seals published snapshots' files (spec §24.2).
 	Keys  Sealer
 	snaps snapshots
@@ -186,7 +190,7 @@ func (s *Service) Of(ctx context.Context, iglooID pgtype.UUID) ([]Site, Limits, 
 	rows, err := q.SitesOfIgloo(ctx, iglooID)
 	out := make([]Site, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, s.view(r, l.MaxExposure))
+		out = append(out, s.view(ctx, r, l.MaxExposure))
 	}
 	return out, l, err
 }
@@ -210,11 +214,11 @@ func (s *Service) Get(ctx context.Context, id string) (Site, Limits, error) {
 		return Site{}, Limits{}, err
 	}
 	l, err := s.limits(ctx, q, ig)
-	return s.view(row, l.MaxExposure), l, err
+	return s.view(ctx, row, l.MaxExposure), l, err
 }
 
-func (s *Service) view(r store.Site, max string) Site {
-	v := Site{Site: r, Address: s.Address(r.Name), Effective: narrower(r.Exposure, max), Audience: Audience{Users: []string{}, Groups: []string{}}, CSP: []string{}}
+func (s *Service) view(ctx context.Context, r store.Site, max string) Site {
+	v := Site{Site: r, Address: s.addressOf(ctx, r), Effective: narrower(r.Exposure, max), Audience: Audience{Users: []string{}, Groups: []string{}}, CSP: []string{}}
 	_ = json.Unmarshal(r.AudienceJson, &v.Audience) // written by this package
 	_ = json.Unmarshal(r.CspSources, &v.CSP)
 	if len(r.ProcessJson) > 0 {
@@ -264,7 +268,14 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		if err := q.DeleteSiteRedirect(ctx, created.Name); err != nil { // a redirect of this owner's that gave way
 			return err
 		}
-		out = s.view(created, l.MaxExposure)
+		if s.Ports != nil {
+			if _, err := s.Ports.Site(ctx, created.ID); errors.Is(err, homeports.ErrNoneFree) {
+				return refuse("no_port", homeports.NoneFree)
+			} else if err != nil {
+				return err
+			}
+		}
+		out = s.view(ctx, created, l.MaxExposure)
 		return s.record(ctx, tx, by, "site.create", created, map[string]any{"name": created.Name, "type": created.Type, "igloo": ig.ID.String(),
 			"port": created.Port.Int32, "folder": created.Folder.String, "exposure": created.Exposure, "expires_at": created.ExpiresAt})
 	})
@@ -349,10 +360,10 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 			}
 		}
 		if len(details) == 0 {
-			out = s.view(updated, l.MaxExposure)
+			out = s.view(ctx, updated, l.MaxExposure)
 			return nil
 		}
-		out = s.view(updated, l.MaxExposure)
+		out = s.view(ctx, updated, l.MaxExposure)
 		return s.record(ctx, tx, by, action, updated, details)
 	})
 	s.crossed(ctx, err)
@@ -370,7 +381,7 @@ func (s *Service) Pause(ctx context.Context, by audit.Actor, id string, paused b
 			return refuse("suspended", "This site is suspended. %s", old.StateReason)
 		}
 		if paused == (old.State == "paused") {
-			out = s.view(old, l.MaxExposure)
+			out = s.view(ctx, old, l.MaxExposure)
 			return nil
 		}
 		state, reason, action := "paused", pausedReason, "site.pause"
@@ -382,7 +393,7 @@ func (s *Service) Pause(ctx context.Context, by audit.Actor, id string, paused b
 		if err != nil {
 			return err
 		}
-		out = s.view(row, l.MaxExposure)
+		out = s.view(ctx, row, l.MaxExposure)
 		return s.record(ctx, tx, by, action, row, nil)
 	})
 	if err == nil {

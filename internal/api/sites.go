@@ -383,6 +383,9 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 		}
 	}
 	out.Summary = hosting.Summary(site.Effective, groupNames, len(site.Audience.Users), site.ExpiresAt.Time)
+	if s.home != nil {
+		out.Summary = strings.Replace(out.Summary, ", on the firm network", "", 1)
+	}
 	if site.IncludeCollaborators && site.Effective == "private" {
 		out.Summary = strings.Replace(out.Summary, "only you", "you and the project's collaborators", 1)
 	}
@@ -442,7 +445,7 @@ func (s *Server) OpenSite(ctx context.Context, request OpenSiteRequestObject) (O
 // one sent the person, else the dashboard.
 func returnTo(ctx context.Context) string {
 	x := ctx.Value(exchangeKey{}).(exchange)
-	c, err := x.r.Cookie(returnCookie)
+	c, err := x.cookie(returnCookie)
 	if err != nil {
 		return "/"
 	}

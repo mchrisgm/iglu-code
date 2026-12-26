@@ -5,6 +5,7 @@ summary: How Iglu keeps firm data safe, and what you must do.
 audience: [everyone]
 duration_min: 6
 pass_mark: 80
+requires: "!home"
 steps:
   - title: Data stays in your igloo
     body: "Data you're allowed to use is reached from inside your igloo. Copies leave only through approved downloads or hosting, and every access is recorded."

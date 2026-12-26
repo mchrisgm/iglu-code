@@ -1,10 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useLocation } from 'react-router'
 import { ApiError, getJSON, sendJSON, type SshKey } from '../api/client'
+import { copyText } from '../clipboard'
 import type { components } from '../api/schema'
 import { Button, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { dateFormat } from '../time'
-import { stepUp } from './roleDraft'
 import { keptKey, keyProblem, lifetimes, newKey, type KeyDraft } from './sshKeyView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -15,11 +14,13 @@ type Loaded = { keys: SshKey[]; allowed: boolean; max: number; gateway?: Gateway
 const day = dateFormat({ dateStyle: 'medium' })
 const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
-/** Profile → SSH keys (spec §26.3): the public keys that open the person's igloos to their own editor and terminal. */
-export function SshKeys() {
-  const { pathname } = useLocation()
+/**
+ * Profile → SSH keys (spec §26.3): the public keys that open the person's igloos to their own editor and terminal.
+ * `work` is what was being done on the page before the person had to sign in again.
+ */
+export function SshKeys({ kept: work }: { kept: unknown }) {
   const list = useLoad(() => getJSON<Loaded>('/api/me/ssh-keys'))
-  const [kept] = useState(() => keptKey(stepUp.take(sessionStorage, pathname)))
+  const [kept] = useState(() => keptKey(work))
   const [adding, setAdding] = useState(!!kept)
   const [removing, setRemoving] = useState<SshKey>()
   const [done, setDone] = useState('')
@@ -145,7 +146,7 @@ function Connect({ gateway: g }: { gateway?: Gateway }) {
 export function Snippet({ name, text }: { name: string; text: string }) {
   const [said, setSaid] = useState('')
   const copy = () =>
-    navigator.clipboard.writeText(text).then(
+    copyText(text).then(
       () => setSaid('Copied.'),
       () => setSaid('Your browser did not allow copying. Select the text instead.'),
     )

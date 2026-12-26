@@ -53,7 +53,7 @@ func TestServeAnswersAndStopsCleanlyOnCancel(t *testing.T) {
 const testKeys = "test:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 
 func TestLoadConfigReportsEveryMissingValueAtOnce(t *testing.T) {
-	_, problems := loadConfig(func(string) string { return "" })
+	_, problems := loadConfig(false, func(string) string { return "" })
 	all := strings.Join(problems, "\n")
 	if len(problems) != 4 || !strings.Contains(all, "IGLU_WORKSPACE_DOMAIN") || !strings.Contains(all, "IGLU_DATABASE_URL") || !strings.Contains(all, "IGLU_ENC_KEYS") || !strings.Contains(all, "IGLU_BASE_URL") {
 		t.Errorf("problems = %q, want one each for IGLU_DATABASE_URL, IGLU_ENC_KEYS, IGLU_BASE_URL and IGLU_WORKSPACE_DOMAIN", problems)
@@ -62,7 +62,7 @@ func TestLoadConfigReportsEveryMissingValueAtOnce(t *testing.T) {
 
 func TestLoadConfigRefusesBadEncryptionKeysWithoutRepeatingThem(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": "test:c2hvcnQ=", "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
-	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 	if len(problems) != 1 || !strings.Contains(problems[0], "IGLU_ENC_KEYS") || cfg.keys != nil {
 		t.Fatalf("problems = %q, keys = %v; want one problem naming IGLU_ENC_KEYS", problems, cfg.keys)
 	}
@@ -73,7 +73,7 @@ func TestLoadConfigRefusesBadEncryptionKeysWithoutRepeatingThem(t *testing.T) {
 
 func TestLoadConfigUsesAFixedKeyInMockModeOnly(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1"}
-	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 	if len(problems) != 0 || cfg.keys == nil {
 		t.Fatalf("mock mode without keys: problems = %q, keys = %v", problems, cfg.keys)
 	}
@@ -85,7 +85,7 @@ func TestLoadConfigUsesAFixedKeyInMockModeOnly(t *testing.T) {
 		t.Errorf("the mock key cannot open what it sealed: %v", err)
 	}
 	// The database outlives the process, so the next run must open what this one sealed.
-	again, _ := loadConfig(func(k string) string { return env[k] })
+	again, _ := loadConfig(false, func(k string) string { return env[k] })
 	if _, err := again.keys.Open(sealed, nil); err != nil {
 		t.Errorf("a second start cannot open what the first sealed: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestLoadConfigUsesAFixedKeyInMockModeOnly(t *testing.T) {
 
 func TestLoadConfigAcceptsACompleteEnvironment(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
-	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 	if len(problems) != 0 {
 		t.Fatalf("unexpected problems: %q", problems)
 	}
@@ -109,13 +109,13 @@ func TestLoadConfigReadsMockMode(t *testing.T) {
 		}
 	}
 	for value, want := range map[string]bool{"": false, "0": false, "1": true} {
-		cfg, problems := loadConfig(env(value))
+		cfg, problems := loadConfig(false, env(value))
 		if len(problems) != 0 || cfg.mock != want {
 			t.Errorf("IGLU_MOCK=%q: mock = %v, problems = %v; want mock = %v", value, cfg.mock, problems, want)
 		}
 	}
 	// A typo must not silently run against real systems, or silently mock them.
-	if _, problems := loadConfig(env("true")); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_MOCK") {
+	if _, problems := loadConfig(false, env("true")); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_MOCK") {
 		t.Errorf("IGLU_MOCK=true: problems = %v, want one naming IGLU_MOCK", problems)
 	}
 }
@@ -130,7 +130,7 @@ func TestLoadConfigReadsIgluDemo(t *testing.T) {
 	} {
 		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example",
 			"IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_MOCK": c.mock, "IGLU_DEMO": c.demo}
-		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 		if cfg.demo != c.want || (len(problems) == 1 && strings.Contains(problems[0], "IGLU_DEMO")) != c.refused {
 			t.Errorf("IGLU_MOCK=%q IGLU_DEMO=%q: demo = %q, problems = %q", c.mock, c.demo, cfg.demo, problems)
 		}
@@ -143,7 +143,7 @@ func TestLoadConfigChecksTheBaseURL(t *testing.T) {
 		for k, v := range extra {
 			env[k] = v
 		}
-		return loadConfig(func(k string) string { return env[k] })
+		return loadConfig(false, func(k string) string { return env[k] })
 	}
 
 	cfg, problems := load(map[string]string{"IGLU_BASE_URL": "https://iglu.firm.example/"})
@@ -258,7 +258,7 @@ func TestGitHubSignInNeedsAllThreeValues(t *testing.T) {
 }
 
 func TestLoadConfigReadsTheProviderSecrets(t *testing.T) {
-	cfg, problems := loadConfig(func(k string) string {
+	cfg, problems := loadConfig(false, func(k string) string {
 		return map[string]string{
 			"IGLU_MOCK": "1", "IGLU_DATABASE_URL": "postgres://x",
 			"IGLU_ENTRA_CLIENT_SECRET": "entra-secret", "IGLU_GITHUB_CLIENT_SECRET": "github-secret", "IGLU_OIDC_CLIENT_SECRET": "oidc-secret",
@@ -275,7 +275,7 @@ func TestLoadConfigReadsTheRoleMap(t *testing.T) {
 		for k, v := range extra {
 			env[k] = v
 		}
-		return loadConfig(func(k string) string { return env[k] })
+		return loadConfig(false, func(k string) string { return env[k] })
 	}
 	const group = "0f1e2d3c-0000-4000-8000-000000000001"
 	cfg, problems := load(map[string]string{"ROLE_MAP": "admin=" + group})
@@ -300,12 +300,12 @@ func TestLoadConfigReadsTheRoleMap(t *testing.T) {
 func TestLoadConfigReadsTheBootstrapAdmins(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example",
 		"IGLU_BOOTSTRAP_ADMIN_UPNS": " adm-lucy@firm.example, ,carol@firm.example,"}
-	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 	if len(problems) != 0 || !slices.Equal(cfg.bootstrapAdmins, []string{"adm-lucy@firm.example", "carol@firm.example"}) {
 		t.Errorf("bootstrapAdmins = %q, problems = %q", cfg.bootstrapAdmins, problems)
 	}
 	delete(env, "IGLU_BOOTSTRAP_ADMIN_UPNS")
-	if cfg, _ := loadConfig(func(k string) string { return env[k] }); len(cfg.bootstrapAdmins) != 0 {
+	if cfg, _ := loadConfig(false, func(k string) string { return env[k] }); len(cfg.bootstrapAdmins) != 0 {
 		t.Errorf("without the variable: %q, want nobody", cfg.bootstrapAdmins)
 	}
 }
@@ -323,7 +323,7 @@ func TestLoadConfigReadsTheAuditFile(t *testing.T) {
 		{dir, "", true},                          // a folder, not a file
 	} {
 		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "AUDIT_LOG_FILE": tc.value}
-		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 		if cfg.auditFile != tc.want || (len(problems) > 0) != tc.problem {
 			t.Errorf("AUDIT_LOG_FILE=%q: file %q, problems %q", tc.value, cfg.auditFile, problems)
 		}
@@ -342,7 +342,7 @@ func TestLoadConfigReadsTheAuditArchiveFolder(t *testing.T) {
 		{dir + "/missing", true},
 	} {
 		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "AUDIT_ARCHIVE_DIR": tc.dir}
-		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 		if cfg.auditArchive != tc.dir || (len(problems) > 0) != tc.problem {
 			t.Errorf("dir %q: got %q, problems %q", tc.dir, cfg.auditArchive, problems)
 		}
@@ -421,7 +421,7 @@ func TestLoadConfigReadsMetricsAccess(t *testing.T) {
 		if tc.mock == "" {
 			env["IGLU_MOCK"] = ""
 		}
-		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 		var allow []string
 		for _, p := range cfg.metrics.Allow {
 			allow = append(allow, p.String())
@@ -436,36 +436,36 @@ func TestLoadConfigReadsMetricsAccess(t *testing.T) {
 func TestLoadConfigTakesOneSecretsStore(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example",
 		"AZURE_KEYVAULT_URL": "https://firm-iglu.vault.azure.net/"}
-	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	cfg, problems := loadConfig(false, func(k string) string { return env[k] })
 	if _, azure := cfg.vault.(*secrets.KeyVault); len(problems) != 0 || !azure {
 		t.Errorf("%q, %T", problems, cfg.vault)
 	}
 	env["AZURE_KEYVAULT_URL"] = "http://firm-iglu.vault.azure.net"
-	if _, problems := loadConfig(func(k string) string { return env[k] }); len(problems) != 1 || !strings.Contains(problems[0], "AZURE_KEYVAULT_URL") {
+	if _, problems := loadConfig(false, func(k string) string { return env[k] }); len(problems) != 1 || !strings.Contains(problems[0], "AZURE_KEYVAULT_URL") {
 		t.Errorf("plain http: %q", problems)
 	}
 	env["IGLU_VAULT_ADDR"] = "https://vault.firm.example:8200"
-	if _, problems := loadConfig(func(k string) string { return env[k] }); len(problems) != 1 || !strings.Contains(problems[0], "AZURE_KEYVAULT_URL and IGLU_VAULT_ADDR") {
+	if _, problems := loadConfig(false, func(k string) string { return env[k] }); len(problems) != 1 || !strings.Contains(problems[0], "AZURE_KEYVAULT_URL and IGLU_VAULT_ADDR") {
 		t.Errorf("two stores: %q", problems)
 	}
 }
 
 func TestLoadConfigReadsTheNodeHelpers(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
-	if cfg, problems := loadConfig(func(k string) string { return env[k] }); len(problems) != 0 || cfg.hosts != nil {
+	if cfg, problems := loadConfig(false, func(k string) string { return env[k] }); len(problems) != 0 || cfg.hosts != nil {
 		t.Fatalf("without helpers: %q, hosts set %v", problems, cfg.hosts != nil)
 	}
 	env["IGLU_HOSTD_NODES"] = "pve1=10.0.10.11"
-	_, problems := loadConfig(func(k string) string { return env[k] })
+	_, problems := loadConfig(false, func(k string) string { return env[k] })
 	if len(problems) != 1 || !strings.Contains(problems[0], "IGLU_HOSTD_CA") {
 		t.Errorf("nodes without certificates: %q", problems)
 	}
 	env["IGLU_HOSTD_NODES"] = "pve1=host.example"
-	if _, problems := loadConfig(func(k string) string { return env[k] }); len(problems) == 0 || !strings.Contains(problems[0], "IGLU_HOSTD_NODES") {
+	if _, problems := loadConfig(false, func(k string) string { return env[k] }); len(problems) == 0 || !strings.Contains(problems[0], "IGLU_HOSTD_NODES") {
 		t.Errorf("a host name: %q", problems)
 	}
 	mock := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_MOCK": "1"}
-	if cfg, _ := loadConfig(func(k string) string { return mock[k] }); cfg.hosts == nil {
+	if cfg, _ := loadConfig(false, func(k string) string { return mock[k] }); cfg.hosts == nil {
 		t.Error("mock mode has no node helpers")
 	}
 }
@@ -481,6 +481,12 @@ func TestReadmeAndSystemSettingsNameEveryEnvironmentVariable(t *testing.T) {
 	system := api.Environment(func(string) string { return "" })
 	// iglu-admin's own: whether the server has them says nothing.
 	notTheServers := []string{"IGLU_TEST_DATABASE_URL", "IGLU_BACKUP_COMMAND", "PGBACKUP_URL"}
+	// The first value of a setting, which Settings shows as that setting.
+	for _, def := range registry.All() {
+		if def.EnvSeed != "" {
+			system[def.EnvSeed] = true
+		}
+	}
 	read := regexp.MustCompile(`(?:getenv|Getenv|LookupEnv)\("([A-Z][A-Z0-9_]+)"\)`)
 	for _, root := range []string{"..", "../../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

@@ -140,13 +140,18 @@ func (a *app) login(ctx context.Context, args []string) error {
 	}
 	scopes := cliapi.Scopes
 	if *assistant {
-		scopes = append(slices.Clone(scopes), cliapi.ScopeMCP)
+		scopes = append(slices.Clone(scopes), cliapi.ScopeMCP, cliapi.ScopeMCPWork)
 	}
 	config := oauth2.Config{ClientID: cliapi.ClientID, Scopes: scopes, Endpoint: oauth2.Endpoint{
 		DeviceAuthURL: server + "/api/device/code", TokenURL: server + "/api/device/token", AuthStyle: oauth2.AuthStyleInParams}}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, a.http())
 	machine, _ := os.Hostname() // the page then shows only the address and system
-	d, err := config.DeviceAuth(ctx, oauth2.SetAuthURLParam("machine", machine), oauth2.SetAuthURLParam("os", runtime.GOOS), oauth2.SetAuthURLParam("client_version", a.version))
+	about := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("machine", machine), oauth2.SetAuthURLParam("os", runtime.GOOS), oauth2.SetAuthURLParam("client_version", a.version)}
+	d, err := config.DeviceAuth(ctx, about...)
+	if no, ok := errors.AsType[*oauth2.RetrieveError](err); ok && no.ErrorCode == "invalid_scope" && *assistant {
+		config.Scopes = append(slices.Clone(cliapi.Scopes), cliapi.ScopeMCP) // a server that is older than the other
+		d, err = config.DeviceAuth(ctx, about...)
+	}
 	if err != nil {
 		return oauthFailure(server, err)
 	}

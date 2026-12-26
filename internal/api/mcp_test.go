@@ -117,7 +117,8 @@ func TestMcpNeedsItsScopeAndTheLevelOfThePolicy(t *testing.T) {
 	everyone(t, s, pool, map[string]string{"ai.mcp": `"read"`, "ai.mcp_logs": "false"})
 	refusedWith(t, useTool(s, token, "start_igloo", `{"igloo":"risk"}`), http.StatusForbidden, "read_only")
 	refusedWith(t, useTool(s, token, "job_log_tail", `{"job":"x"}`), http.StatusForbidden, "logs_off")
-	refusedWith(t, useTool(s, token, "run_command", `{}`), http.StatusNotFound, "unknown_tool")
+	refusedWith(t, useTool(s, token, "run_anything", `{}`), http.StatusNotFound, "unknown_tool")
+	refusedWith(t, useTool(s, token, "read_file", `{"igloo":"risk","path":"x"}`), http.StatusForbidden, "not_full")
 	refusedWith(t, useTool(s, token, "igloo_status", `{}`), http.StatusBadRequest, "bad_arguments")
 	refusedWith(t, useTool(s, token, "list_igloos", `{"owner":"bob"}`), http.StatusBadRequest, "bad_arguments")
 

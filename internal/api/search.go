@@ -277,7 +277,7 @@ func (s *Server) searchResults(ctx context.Context, session identity.Session, sh
 			}
 		case search.Site:
 			if s.hosting != nil {
-				r.Address = optional(s.hosting.Address(h.Title))
+				r.Address = optional(s.hosting.Address(ctx, h.Title))
 			}
 		}
 		out = append(out, r)

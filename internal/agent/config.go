@@ -502,7 +502,7 @@ func unlinked(name string) (bool, error) {
 }
 
 func remove(name string) (bool, error) {
-	err := os.Remove(name)
+	err := os.Remove(name) //nolint:gosec // the names are the agent's own
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}

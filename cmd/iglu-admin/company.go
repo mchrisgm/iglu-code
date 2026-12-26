@@ -50,6 +50,10 @@ func companyProvider(ctx context.Context, to string, getenv func(string) string,
 		config.Decode("identity.link_only_providers", &linkOnly)); err != nil {
 		return fail(err)
 	}
+	if company == identity.Home {
+		say(stderr, "This Iglu is for one person at home, who has a passcode and no company sign-in. iglu-admin home passcode sets a new one.")
+		return 1
+	}
 	if company == next {
 		say(stdout, "%s is the company sign-in already. Nothing changed.", next)
 		return 0

@@ -15,7 +15,6 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
-	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -420,9 +419,12 @@ func (s *Service) containerRuns(ctx context.Context, ig Igloo) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(guests, func(g proxmox.Resource) bool {
-		return g.VMID == int(ig.Vmid.Int32) && g.Status == "running"
-	}), nil
+	for _, g := range guests {
+		if ig.Vmid.Valid && g.VMID == int(ig.Vmid.Int32) {
+			return s.pve.Running(ctx, g.Node, g.VMID)
+		}
+	}
+	return false, nil // it is gone
 }
 
 // kept refuses, under the igloo's row lock, what would remove its disk or its

@@ -1,7 +1,8 @@
 # AI assistants
 
 Iglu decides which AI assistants each igloo may reach (spec §12.11). The control is
-**hard**: it is enforced at the egress proxy, outside the igloo.
+**hard**: it is enforced at the egress proxy, outside the igloo. For a person's own assistant that
+works in Iglu from outside, see [Iglu for AI assistants](mcp.md).
 
 ## The provider catalogue
 

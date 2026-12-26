@@ -31,6 +31,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/homeports"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -71,6 +72,9 @@ type Config struct {
 	PathMode bool
 	// BaseURL is the main origin, such as https://iglu.firm.example.
 	BaseURL string
+	// Ports gives each app a port in place of a name, at home (extension spec
+	// §47). Nil gives none.
+	Ports *homeports.Ports
 }
 
 // Service mints tickets and serves the workspace host.
@@ -365,9 +369,16 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 		return "", ErrNoApp
 	}
 	if app == desktopApp { // Iglu's own page: a picture, with nothing of the igloo running in it
-		return s.cfg.BaseURL + "/desktop/" + ig.ID.String(), nil
+		return s.iglu(ctx) + "/desktop/" + ig.ID.String(), nil
 	}
-	if s.cfg.Domain == "" && !s.cfg.PathMode {
+	label := site(ig.ShortID.String, app)
+	origin := s.origin(label)
+	switch {
+	case s.cfg.Ports != nil:
+		if origin, err = s.cfg.Ports.App(ctx, ig.ID, app); err != nil {
+			return "", err
+		}
+	case s.cfg.Domain == "" && !s.cfg.PathMode:
 		return "", ErrNoOrigin
 	}
 	ticket, sum, err := secret()
@@ -384,8 +395,7 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	}); err != nil {
 		return "", err
 	}
-	at := site(ig.ShortID.String, app)
-	return s.origin(at) + s.prefix(at) + authPath + "?ticket=" + url.QueryEscape(ticket), nil
+	return origin + s.prefix(label) + authPath + "?ticket=" + url.QueryEscape(ticket), nil
 }
 
 // Preview opens the igloo's code-server at its proxy for port, so the owner
@@ -401,7 +411,16 @@ func (s *Service) Preview(ctx context.Context, session identity.Session, iglooID
 
 func previewPath(port int) string { return "/proxy/" + strconv.Itoa(port) + "/" }
 
-// origin is the scheme and host an app's site is served from.
+// iglu is the main origin for a link in the answer to a request.
+func (s *Service) iglu(ctx context.Context) string {
+	if s.cfg.Ports != nil {
+		return s.cfg.Ports.Iglu(ctx)
+	}
+	return s.cfg.BaseURL
+}
+
+// origin is the scheme and host an app's site is served from, but for a home's
+// ports.
 func (s *Service) origin(at string) string {
 	if s.cfg.Domain != "" {
 		return "https://" + at + "." + s.cfg.Domain
@@ -410,14 +429,17 @@ func (s *Service) origin(at string) string {
 }
 
 func (s *Service) prefix(at string) string {
-	if s.cfg.Domain != "" {
+	if s.cfg.Domain != "" || s.cfg.Ports != nil {
 		return ""
 	}
 	return "/w/" + at
 }
 
-func (s *Service) cookieName(at string) string {
-	if s.cfg.Domain != "" {
+func (s *Service) cookieName(r *http.Request, at string) string {
+	switch {
+	case s.cfg.Ports != nil:
+		return homeports.Cookie(r, "__Host-iglu-ws")
+	case s.cfg.Domain != "":
 		return "__Host-iglu-ws"
 	}
 	return "__Host-iglu-ws-" + at // path mode shares one origin among igloos and apps
@@ -426,6 +448,10 @@ func (s *Service) cookieName(at string) string {
 // Route says whether r is for a workspace, and which: the igloo's short id,
 // the app and the path within it.
 func (s *Service) Route(r *http.Request) (short, app, rest string, ok bool) {
+	if s.cfg.Ports != nil {
+		at, _ := homeports.At(r.Context())
+		return at.Igloo, at.App, r.URL.Path, at.Igloo != ""
+	}
 	if s.cfg.Domain != "" {
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {

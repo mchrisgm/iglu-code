@@ -54,6 +54,74 @@ func TestDeleteRemovesTheContainerTheAddressAndTheRecord(t *testing.T) {
 	}
 }
 
+// lateList is a Proxmox whose list of guests is some seconds old, from before
+// they started, as it is for up to ten seconds.
+type lateList struct{ *proxmox.Fake }
+
+func (l lateList) Resources(ctx context.Context, kind string) ([]proxmox.Resource, error) {
+	all, err := l.Fake.Resources(ctx, kind)
+	if kind == "vm" {
+		for i := range all {
+			all[i].Status = "stopped"
+		}
+	}
+	return all, err
+}
+
+func TestWhatJustStartedIsStoppedFirst(t *testing.T) {
+	ctx := context.Background()
+	by := audit.Event{}
+
+	t.Run("deleted", func(t *testing.T) {
+		f := newFixture(t, 20000, 20099)
+		uid := f.built(t, &dialled{})
+		f.pve = lateList{f.fake}
+		if _, err := f.Delete(ctx, uid.String(), by); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+		if f.exists(t, uid) {
+			status, reason := f.statusOf(t, uid)
+			t.Errorf("the igloo is still there: %s (%s)", status, reason)
+		}
+	})
+	t.Run("in error and stopped", func(t *testing.T) {
+		f := newFixture(t, 20000, 20099)
+		uid := f.built(t, &dialled{})
+		f.exec(t, "UPDATE igloos SET status = 'error' WHERE id = $1", uid)
+		f.pve = lateList{f.fake}
+		if _, err := f.Stop(ctx, uid.String(), by); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+		if c, _ := f.fake.Container(f.vmidOf(t, uid)); c.Status != "stopped" {
+			t.Errorf("Iglu calls the igloo stopped, and its container is %s", c.Status)
+		}
+	})
+	t.Run("a drill's container", func(t *testing.T) {
+		f := newFixture(t, 20000, 20099)
+		p, _, id := drilling(t, f)
+		f.agents(t, testKey)
+		p.svc.pve = lateList{f.fake}
+		if err := p.drill(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.nothingLeft(t, f.vmidOf(t, id))
+	})
+	t.Run("a team template's copy", func(t *testing.T) {
+		f := newFixture(t, 20000, 20099)
+		p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
+		vmid := f.vmidOf(t, f.built(t, &dialled{}))
+		f.pve = lateList{f.fake}
+		if err := p.removeCopy(ctx, vmid); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := f.fake.Container(vmid); ok {
+			t.Error("the copy is still there")
+		}
+	})
+}
+
 func TestADeleteThatBreaksLeavesARenamedContainerToFinishLater(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
