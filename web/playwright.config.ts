@@ -17,8 +17,9 @@ const later = ['four-eyes.spec.ts', 'privacy.spec.ts', 'oidc.spec.ts', 'no-micro
 // alongside four-eyes (it changes nothing that change approval governs).
 // no-microsoft.spec.ts and home.spec.ts have servers of their own: playwright.no-microsoft.config.ts, playwright.home.config.ts.
 const all = [
-  { name: 'desktop', use: desktop, testIgnore: later },
-  { name: 'phone-360', use: phone, testIgnore: later },
+  { name: 'pools', testMatch: 'pools.setup.ts' },
+  { name: 'desktop', use: desktop, testIgnore: later, dependencies: ['pools'] },
+  { name: 'phone-360', use: phone, testIgnore: later, dependencies: ['pools'] },
   { name: 'four-eyes', use: desktop, testMatch: 'four-eyes.spec.ts', dependencies: ['desktop', 'phone-360'] },
   { name: 'privacy-desktop', use: desktop, testMatch: 'privacy.spec.ts', dependencies: ['desktop', 'phone-360'] },
   { name: 'privacy-phone-360', use: phone, testMatch: 'privacy.spec.ts', dependencies: ['desktop', 'phone-360'] },
@@ -31,7 +32,7 @@ const all = [
 // both share one server.
 const size = process.env.IGLU_E2E_SIZE
 if (size && size !== 'desktop' && size !== 'phone-360') throw new Error(`IGLU_E2E_SIZE is desktop or phone-360, not ${size}`)
-const chosen = all.filter(({ name }) => !size || name.endsWith('phone-360') === (size === 'phone-360'))
+const chosen = all.filter(({ name }) => !size || name === 'pools' || name.endsWith('phone-360') === (size === 'phone-360'))
 
 export default defineConfig({
   testDir: 'e2e',
