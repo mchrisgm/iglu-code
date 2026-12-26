@@ -9,7 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025, windows-11-arm]
+        os: [windows-2022, windows-2025]
+        variant: [off-5s, off-full, off-90s, kill-5s, twice, twice-keep]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -21,3 +22,5 @@ jobs:
           go-version-file: go.mod
       - shell: pwsh
         run: ./quick.ps1
+        env:
+          VARIANT: ${{ matrix.variant }}
