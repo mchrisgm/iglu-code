@@ -21,19 +21,35 @@ function Full([int]$seconds) {
     $f.Close(); try { $g.Close() } catch { }; Remove-Item C:\quick-filler, C:\quick-filler2 -Force
     "again $((Get-Volume -DriveLetter C).SizeRemaining) bytes free"
 }
-"$(whoami) $((Get-CimInstance Win32_OperatingSystem).Version)"
+"$(whoami) $((Get-CimInstance Win32_OperatingSystem).Version) variant VARIANT"
 function New-Logs([string]$when) {
     $t = Get-Date
     $said = powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\newlogs.ps1" 2>&1 | Out-String
     $s = Get-CimInstance Win32_Service -Filter "Name = 'EventLog'"
     "NEW $when exit $LASTEXITCODE in $([int]((Get-Date) - $t).TotalSeconds) s: $($s.State) $($s.ExitCode) $($said.Trim())"
 }
-foreach ($round in 1..8) {
-    "--- round $round"
+
+$off = @(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { -not $_.IsEnabled -and $_.LogType -in 'Operational', 'Administrative' } | ForEach-Object LogName)
+"$($off.Count) logs are off: $(($off | Select-Object -First 5) -join ', ')"
+$k = 0
+foreach ($round in 1..6) {
     New-Logs 'before'
-    Full (10 * $round)
+    switch ('VARIANT') {
+        'one' {
+            # One log is turned on while the disk is full.
+            $log = $off[$k++]
+            $job = Start-Job -ArgumentList $log { param($log) while ((Get-Volume -DriveLetter C).SizeRemaining -gt 0) { Start-Sleep -Milliseconds 50 }; "$log $(wevtutil.exe sl $log /e:true 2>&1) $LASTEXITCODE $((Get-Volume -DriveLetter C).SizeRemaining)" }
+            Full 15
+            "ONE $(Receive-Job $job -Wait)"
+        }
+        'event' {
+            # An event for a log that has no file yet.
+            $job = Start-Job { while ((Get-Volume -DriveLetter C).SizeRemaining -gt 0) { Start-Sleep -Milliseconds 50 }; "$(1..20 | ForEach-Object { eventcreate.exe /T INFORMATION /ID 1 /L APPLICATION /SO iglu /D ('x' * 4000) 2>&1 })" }
+            Full 15
+            "EVENT $((Receive-Job $job -Wait).Substring(0, 80))"
+        }
+    }
     Cleanup 'after the full disk'
     New-Logs 'after'
     Cleanup 'IN THE END'
 }
-"sessions: $((logman.exe query -ets | Select-String EventLog) -join '; ')"
