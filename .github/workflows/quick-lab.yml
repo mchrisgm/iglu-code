@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
-        variant: ['0', '1', '1048576', '4194304']
+        os: [windows-2025]
+        variant: ['r']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
