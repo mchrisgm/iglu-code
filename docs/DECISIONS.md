@@ -13192,9 +13192,10 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 Of 174 runs of `ci.yml` between 22 and 26 December 2026, 29 failed. Some had found real faults of Iglu; these had not:
 
 - **Every commit on `main` keeps its run.** The next push used to cancel it, and `checks` then showed a failure: 19 of 50 commits were red for that reason alone. Pushes to a pull request still replace each other's runs.
-- **Each Go test copies a database that has every migration.** Running the 200 migrations took most of the time of a test that needs a database, and `internal/api` alone came within 13 seconds of its limit of 30 minutes. `storetest` makes the template once for each set of migrations.
+- **Each Go test copies a database that has every migration.** Running the 200 migrations took most of the time of a test that needs a database, and `internal/api` alone came within 13 seconds of its limit of 30 minutes. It now takes 6 on GitHub, where the mean was 20. `storetest` makes the template once for each set of migrations.
   Tests of the migrations and of the first start ask for `NewEmptyDatabase`. **Rejected:** one database for several tests, because they would see each other's rows.
 - **Desktop and phone browser tests run in a job each**, with a server and a database that the other does not touch. `IGLU_E2E_SIZE` chooses the size; without it both share one server, as before.
+  The server now stops with `SIGTERM`. One that is killed counts for another 15 seconds, and the next one on the same database then allows each client half of its 300 requests a minute.
 - **The browser tests' teams have ten times the cores of the demo.** All tests shared the 16 cores of the Developers (§30), first come, first served, so one igloo that was slow to stop kept every later one waiting. `pools.setup.ts` raises the limit as an admin does.
   Mock mode itself keeps 40 and 16, which a Go test checks.
 - **The Windows workflow answers on every pull request.** It had `paths` filters, so its check could not be required: GitHub waits for ever for one that never starts. Now a first job looks at what the change touches, and `windows` reports the result, or that nothing for Windows changed.
