@@ -160,7 +160,7 @@ func (v *vm) monitor(cmds ...string) {
 		for {
 			line, err := r.ReadString('\n')
 			if err != nil || strings.Contains(line, `"return"`) || strings.Contains(line, `"error"`) {
-				if strings.Contains(line, `"error"`) {
+				if strings.Contains(line, `"error"`) || strings.Contains(x, "query-status") {
 					log.Print(line)
 				}
 				break
@@ -271,18 +271,25 @@ func (v *vm) ps(limit time.Duration, script string) (string, error) {
 	for _, u := range utf16.Encode([]rune("$ProgressPreference='SilentlyContinue'; " + script)) {
 		_ = binary.Write(&b, binary.LittleEndian, u)
 	}
-	raw, err := v.ask("guest-exec", map[string]any{"path": "powershell.exe", "arg": []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.StdEncoding.EncodeToString(b.Bytes())}, "capture-output": true}, 30*time.Second)
+	raw, err := v.ask("guest-exec", map[string]any{"path": "powershell.exe", "arg": []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.StdEncoding.EncodeToString(b.Bytes())}, "capture-output": true}, 2*time.Minute)
 	if err != nil {
 		return "", err
 	}
 	var started struct{ PID int }
 	must(json.Unmarshal(raw, &started))
+	heard := time.Now()
 	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(3 * time.Second) {
 		raw, err := v.ask("guest-exec-status", map[string]any{"pid": started.PID}, 30*time.Second)
 		if err != nil {
 			log.Printf("asking after a program: %v", err)
+			if time.Since(heard) > 10*time.Minute {
+				v.screen("silent")
+				v.monitor(`{"execute":"query-status"}`)
+				return "", errors.New("SILENT for ten minutes")
+			}
 			continue
 		}
+		heard = time.Now()
 		var got struct {
 			Exited   bool
 			ExitCode int
