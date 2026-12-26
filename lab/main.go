@@ -276,16 +276,21 @@ func main() {
 	log.SetFlags(log.Ltime)
 	// The log can only be read once the run has ended.
 	time.AfterFunc(330*time.Minute, func() { log.Fatal("out of time") })
+	until := time.Now().Add(250 * time.Minute)
 	i := serve()
 	base := build(i)
 	if base == nil {
 		os.Exit(1)
 	}
+	if os.Getenv("STORMBASE") == "pairs" {
+		pairs(until, kind{"template warm", base, false}, kind{"template cold", base, true})
+		return
+	}
 	if plan := os.Getenv("STORMBASE"); plan != "" {
 		storm("template", base, plan)
 		return
 	}
-	if !igloos(i, base) {
+	if !igloos(i, base, until) {
 		os.Exit(1)
 	}
 }
@@ -471,7 +476,7 @@ func (i *iglu) starts(name string, of *vm) {
 	log.Printf("STARTS of the %s: %d of %d", name, good, times)
 }
 
-func igloos(i *iglu, base *vm) bool {
+func igloos(i *iglu, base *vm, until time.Time) bool {
 	ctx := context.Background()
 
 	// An igloo from the template.
@@ -556,6 +561,10 @@ func igloos(i *iglu, base *vm) bool {
 	three := copies("three", "10.0.2.23", 23, two, true)
 	pieces := left(three.disk, "the-small-one-costs-42", draft, "hush-token-1234", "hush-4711", secure, secure+"1")
 	owners(three.disk, pieces)
+	if os.Getenv("STORM") == "pairs" {
+		pairs(until, kind{"template warm", base, false}, kind{"team template warm", three, false}, kind{"template cold", base, true}, kind{"team template cold", three, true})
+		return true
+	}
 	if plan := os.Getenv("STORM"); plan != "" {
 		storm("team template", three, plan)
 		return true

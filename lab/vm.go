@@ -34,6 +34,7 @@ type vm struct {
 	disk, vars, tpm string
 	mem             string
 	noTPM, noHV, v2 bool
+	cold            bool // the machine ends when Windows restarts it
 }
 
 func sh(name string, args ...string) string {
@@ -85,6 +86,11 @@ func (v *vm) boot(mac string, cds ...string) {
 	}
 	if v.v2 || os.Getenv("CPU") == "v2" { // what igloos have: Proxmox's x86-64-v2-AES
 		args[9] = strings.Replace(args[9], "host,", "qemu64,+aes,+popcnt,+pni,+sse4.1,+sse4.2,+ssse3,", 1)
+	}
+	_ = os.Remove(v.qmp + "-events")
+	args = append(args, "-qmp", "unix:"+v.qmp+"-events,server=on,wait=off")
+	if v.cold {
+		args = append(args, "-action", "reboot=shutdown")
 	}
 	if v.noTPM {
 		for i, a := range args {
