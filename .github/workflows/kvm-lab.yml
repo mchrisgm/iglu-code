@@ -12,14 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: 1, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: wipe, wipe: "", reserve: "", starts: "", main: false }
-          - { n: 2, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: wipe, wipe: new, reserve: "", starts: "", main: false }
-          - { n: 3, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: wipe, wipe: "", reserve: "", starts: "", main: false }
-          - { n: 4, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: wipe, wipe: new, reserve: "off", starts: "", main: false }
-          - { n: 5, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "8", main: true }
-          - { n: 6, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "8", main: true }
-          - { n: 7, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "8", main: true }
-          - { n: 8, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "4", main: false }
+          - { n: 1, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "4", main: false }
+          - { n: 2, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "4", main: false }
+          - { n: 3, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "4", main: false }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

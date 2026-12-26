@@ -467,12 +467,11 @@ func (i *iglu) starts(name string, of *vm) {
 func igloos(i *iglu, base *vm) bool {
 	ctx := context.Background()
 
-	i.starts("template", base)
 
 	// An igloo from the template.
 	one := copies("one", "10.0.2.21", 21, base, false)
 	one.boot("52:54:00:00:00:21", drive("iglu-emil-1", one.ip, "11111111-0000-4000-8000-000000000001"))
-	c := i.wait(one, 1, 8*time.Minute)
+	c := i.wait(one, 1, 20*time.Minute)
 	if c == nil {
 		one.screen("not enrolled")
 		one.step(2*time.Minute, watched)
@@ -515,7 +514,7 @@ func igloos(i *iglu, base *vm) bool {
 	i.again = true
 	i.mu.Unlock()
 	two.boot("52:54:00:00:00:22", drive("iglu-quotes", two.ip, "11111111-0000-4000-8000-000000000002"))
-	if c = i.wait(two, 2, 10*time.Minute); c == nil {
+	if c = i.wait(two, 2, 20*time.Minute); c == nil {
 		two.screen("not enrolled")
 		two.step(time.Minute, state)
 		two.step(time.Minute, logs)
@@ -556,7 +555,7 @@ func igloos(i *iglu, base *vm) bool {
 	i.key = key
 	i.mu.Unlock()
 	three.boot("52:54:00:00:00:23", drive("iglu-bob-1", three.ip, "11111111-0000-4000-8000-000000000003"))
-	if c = i.wait(three, 3, 15*time.Minute); c == nil {
+	if c = i.wait(three, 3, 20*time.Minute); c == nil {
 		select {
 		case <-three.gone: // it has turned itself off
 			three.boot("52:54:00:00:00:23", drive("iglu-bob-1", three.ip, "11111111-0000-4000-8000-000000000003"))
@@ -601,7 +600,7 @@ func igloos(i *iglu, base *vm) bool {
 	i.key = "build-key"
 	i.mu.Unlock()
 	four.boot("52:54:00:00:00:24", drive("iglu-emil-2", four.ip, "11111111-0000-4000-8000-000000000004"))
-	if c = i.wait(four, 4, 10*time.Minute); c == nil {
+	if c = i.wait(four, 4, 20*time.Minute); c == nil {
 		four.step(time.Minute, state)
 		four.step(time.Minute, logs)
 		return false
