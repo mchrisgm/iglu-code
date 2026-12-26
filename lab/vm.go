@@ -34,7 +34,8 @@ type vm struct {
 	disk, vars, tpm string
 	mem             string
 	noTPM, noHV, v2 bool
-	cold            bool // the machine ends when Windows restarts it
+	cold            bool   // the machine ends when Windows restarts it
+	flags           string // pve, pvehost, v2 or nothing for the lab's own; CPU says it for all
 }
 
 func sh(name string, args ...string) string {
@@ -84,13 +85,23 @@ func (v *vm) boot(mac string, cds ...string) {
 	if v.noHV {
 		args[9] = strings.Replace(args[9], "host,", "host,-vmx,-svm,", 1)
 	}
-	if v.v2 || os.Getenv("CPU") == "v2" { // what igloos have: Proxmox's x86-64-v2-AES
+	if v.v2 || v.kind() == "v2" { // what igloos have: Proxmox's x86-64-v2-AES
 		args[9] = strings.Replace(args[9], "host,", "qemu64,+aes,+popcnt,+pni,+sse4.1,+sse4.2,+ssse3,", 1)
 	}
 	_ = os.Remove(v.qmp + "-events")
 	args = append(args, "-qmp", "unix:"+v.qmp+"-events,server=on,wait=off")
 	if v.cold {
 		args = append(args, "-action", "reboot=shutdown")
+	}
+	if kind := v.kind(); strings.HasPrefix(kind, "pve") {
+		// What PVE::QemuServer writes for "ostype: win11", in CPUConfig.pm and Machine.pm.
+		model := "qemu64,+aes,+pni,+popcnt,+sse4.1,+sse4.2,+ssse3"
+		if kind == "pvehost" {
+			model = "host"
+		}
+		args[9] = model + ",hv_ipi,hv_relaxed,hv_reset,hv_runtime,hv_spinlocks=0x1fff,hv_stimer,hv_synic,hv_time,hv_vapic,hv_vpindex,+kvm_pv_eoi,+kvm_pv_unhalt"
+		args[3] += ",hpet=off"
+		args = append(args, "-global", "kvm-pit.lost_tick_policy=discard")
 	}
 	if v.noTPM {
 		for i, a := range args {
@@ -112,6 +123,13 @@ func (v *vm) boot(mac string, cds ...string) {
 	must(v.cmd.Start())
 	v.gone = make(chan struct{})
 	go func(c *exec.Cmd, gone chan struct{}) { log.Printf("%s ended: %v", v.name, c.Wait()); close(gone) }(v.cmd, v.gone)
+}
+
+func (v *vm) kind() string {
+	if v.flags != "" {
+		return v.flags
+	}
+	return os.Getenv("CPU")
 }
 
 // internet lets the igloos out, or shuts them in again.

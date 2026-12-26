@@ -347,6 +347,35 @@ func build(i *iglu) *vm {
 		log.Printf("KEYS %s: the installer goes on: %t", key, moves)
 		return moves
 	}
+	if kinds := os.Getenv("VARIANTS"); kinds != "" {
+		for _, kind := range strings.Split(kinds, " ") {
+			v.flags = kind
+			if kind == "lab" {
+				v.flags = "v2"
+			}
+			did := "no key"
+			if keys("ret", 25, time.Second) {
+				did = "the installer does not end"
+				if v.up(30 * time.Minute) {
+					did = "installed"
+					for n := 1; n <= 4; n++ {
+						_, _ = v.ask("guest-shutdown", map[string]any{"mode": "reboot"}, 5*time.Second)
+						time.Sleep(30 * time.Second)
+						if v.up(9 * time.Minute) {
+							did += fmt.Sprintf(", restart %d", n)
+							time.Sleep(20 * time.Second)
+						} else {
+							did += fmt.Sprintf(", STUCK at restart %d", n)
+							break
+						}
+					}
+				}
+			}
+			log.Printf("VARIANT %s: %s", kind, did)
+			v.kill()
+		}
+		os.Exit(0)
+	}
 	// Every second, the space bar led to the boot menu, which waits for ever.
 	if !keys("ret", 25, time.Second) {
 		v.monitor(`{"execute":"quit"}`)
