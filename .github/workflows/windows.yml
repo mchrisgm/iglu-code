@@ -2,7 +2,8 @@ name: Windows
 
 # Windows igloos on a real Windows machine (spec §12.18): what the template
 # installs, then its agent as a service, with a real remote desktop session and a
-# real file share. Sysprep and the installer itself are only tried by a build.
+# real file share. The installer and Sysprep were rehearsed by hand in virtual
+# machines (D-1022 in docs/DECISIONS.md).
 on:
   pull_request:
     paths: &paths

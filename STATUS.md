@@ -6,8 +6,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-home.md](docs/spec-home.md), and 50 to 55 in
 [docs/spec-assistants.md](docs/spec-assistants.md), which extend it.
 
-**Current tier:** none. P0, P1, P2, the full audit, P3 (Iglu with Entra optional) and P4 (Iglu at home, AI assistants) are closed.
-**Next task:** the first row of "Windows igloos (#414)" that is not done. `make test-proxmox` and `make test-proxmox-home`
+**Current tier:** none. P0, P1, P2, the full audit, P3 (Iglu with Entra optional), P4 (Iglu at home, AI assistants) and Windows igloos (#414) are closed.
+**Next task:** none waits. `make test-proxmox` and `make test-proxmox-home`
 run every night; what waits for other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
@@ -957,7 +957,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | done ([#404](https://github.com/mchrisgm/iglu-code/pull/404)); D-906 to D-910. Tried for real with Docker Compose and under systemd: an upgrade, one that was cut off, a broken release that goes back, a rollback, and iglu-hostd updating itself. Agents were updated in mock mode and tests only, and no load balancer was tried |
 | 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | done ([#408](https://github.com/mchrisgm/iglu-code/pull/408)); D-911 to D-917. Network drives came with row 24 (D-943). The template's install, seal and first start were tried in QEMU, not on a real Proxmox |
 | 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | done ([#410](https://github.com/mchrisgm/iglu-code/pull/410)); D-918 to D-924. Nobody can say how busy a slice is, so the rule for idle GPUs does not see one ([#409](https://github.com/mchrisgm/iglu-code/issues/409)). The templates' driver and PyTorch were tried in Debian; nothing was tried with a real card, a real `nvidia-smi` or a real Proxmox |
-| 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | done ([#416](https://github.com/mchrisgm/iglu-code/pull/416)); D-925 to D-933. Several features stay for Linux igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The programs of the template, the agent and the naming of an igloo were tried on a real Windows Server 2025, the desktop with a real `guacd`. The template's build and first start on a real Proxmox were not ([#415](https://github.com/mchrisgm/iglu-code/issues/415)) |
+| 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | done ([#416](https://github.com/mchrisgm/iglu-code/pull/416)); D-925 to D-933. The features it left to Linux igloos came later, see "Windows igloos (#414)" below. Tried on a real Windows Server 2025, the desktop with a real `guacd`, and the template's build and first starts in virtual machines like Proxmox's (D-1022), not on a real Proxmox ([#415](https://github.com/mchrisgm/iglu-code/issues/415)) |
 | 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | done ([#418](https://github.com/mchrisgm/iglu-code/pull/418)); D-934 to D-942, migration 00913. Tried with real code-server, JupyterLab, ttyd, `guacd` and collaboration server, in a container and not in an igloo on a real Proxmox. RStudio was not tried; that is [#417](https://github.com/mchrisgm/iglu-code/issues/417) |
 | 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16 | done ([#413](https://github.com/mchrisgm/iglu-code/pull/413)); D-715 to D-721, migrations 00707 to 00710. Row 22 added the ninth kind of request, the collaboration invite. Tried against simulated tools that follow the makers' documentation, not with a real ServiceNow or Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)) |
 | 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | done ([#419](https://github.com/mchrisgm/iglu-code/pull/419)); D-943 to D-947, migrations 00914 and 00915. See "P2 tier summary" |
@@ -1197,7 +1197,8 @@ The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to
 ## Windows igloos (#414)
 
 What only Linux igloos had, in rows of one pull request each ([#414](https://github.com/mchrisgm/iglu-code/issues/414), D-1010 onward,
-migrations from 00960). Windows is tried for real on Windows Server 2025 in `.github/workflows/windows.yml`.
+migrations from 00960). Windows is tried for real on Windows Server 2025 in `.github/workflows/windows.yml`. The installer, Sysprep, first
+starts and team templates of Windows Server 2022, Windows Server 2025 and Windows 11 were rehearsed in virtual machines (D-1022), which led to the repairs of #469 and #472 to #479.
 
 | Row | What | Spec | State |
 |---|---|---|---|
@@ -1209,7 +1210,7 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | merged ([#456](https://github.com/mchrisgm/iglu-code/pull/456)); D-1015 |
 | 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | merged ([#460](https://github.com/mchrisgm/iglu-code/pull/460)); D-1016, migration 00960 |
 | 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | merged ([#462](https://github.com/mchrisgm/iglu-code/pull/462)); D-1018 |
-| 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | in review; D-1019 |
+| 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | merged ([#468](https://github.com/mchrisgm/iglu-code/pull/468)); D-1019 |
 
 ## Known gaps
 
@@ -1269,8 +1270,8 @@ What finished rows leave, with the decision or issue. What Iglu does not offer a
   refusal leaves people without a manager and does not stop sign-in. Step-up with
   `prompt=login` ([#38](https://github.com/mchrisgm/iglu-code/issues/38)).
 
-- What `make test-proxmox` leaves out (D-975, D-976): several nodes, moving igloos, and of what P2 added virtual machines, graphics cards, Windows templates
-  ([#415](https://github.com/mchrisgm/iglu-code/issues/415)), live collaboration in JupyterLab, terminals and on desktops ([#417](https://github.com/mchrisgm/iglu-code/issues/417)), SMB drives inside a virtual machine, the archive,
+- What `make test-proxmox` leaves out (D-975, D-976): several nodes, moving igloos, and of what P2 added virtual machines, graphics cards, Windows templates, which were rehearsed in virtual machines without Proxmox (D-1022,
+  [#415](https://github.com/mchrisgm/iglu-code/issues/415)), live collaboration in JupyterLab, terminals and on desktops ([#417](https://github.com/mchrisgm/iglu-code/issues/417)), SMB drives inside a virtual machine, the archive,
   exports and restore drills; and ServiceNow and Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)).
 - What P3 added, with any provider but authentik (D-969). Google Workspace is left for
   later: it says when somebody signed in only when asked in its own way, and sends SCIM to few applications (§43).

@@ -97,10 +97,13 @@ version and its SHA-256 in `deploy/packer/windows/setup.ps1`.
 The [nightly scan](templates.md#vulnerability-scans) covers the programs in a Windows template. Trivy has no list of holes in Windows itself, so
 rebuild the template each month, after Microsoft's updates come out.
 
-> **Not tried on a real Proxmox node.** The project had no Windows image to install. What the template
-> installs, the scan, the agent and the naming of an igloo run on a real Windows Server 2025 in
-> `.github/workflows/windows.yml`. Windows' own installer, Sysprep and the first start of a clone have not been run yet
+> **Tried in virtual machines like Proxmox's, not on a real Proxmox node.** Microsoft's evaluation images of Windows Server 2022,
+> Windows Server 2025 and Windows 11 were installed, updated and made into templates with the steps of this build. Igloos started from
+> them, with their desktops, a duplicate and a team template (D-1022). What Proxmox itself does in a build,
+> **Finish** and **Resume**, installers in other languages, a graphics card and activation with a volume licence have not been tried
 > ([#415](https://github.com/mchrisgm/iglu-code/issues/415)). Try your first template by hand before you give it to people.
+>
+> Windows Server 2022 froze in some of these machines on AMD processors of the Zen 4 and Zen 5 kind, where Windows Server 2025 ran. If yours does, use Windows Server 2025.
 
 ### 4. Allow it in a policy
 
