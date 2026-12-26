@@ -13149,3 +13149,10 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
   Trivy inside the copy does not do, because it wants a list from the internet as soon as it meets a program in Java, and the copy reaches Iglu alone. The list is taken from Windows igloos only. An author who is an administrator could falsify it, as they could prepare the
   igloo in other ways: [the guide](admin/team-templates.md#what-is-removed) says whom to give both rights.
 - **Linux virtual machine igloos still cannot become team templates.** Nobody asked for it, and their agent does not write over free space.
+
+## D-1020: A Windows 11 igloo enrols once Windows' first start is over (§12.18)
+
+- **The agent waits until Windows turns `defaultuser0` off.** During its first start Windows 11 has the screen for an account of its own of that name, and refuses the desktop of everybody else. In the rehearsals it had the screen for five minutes,
+  while the igloo had enrolled long before, so the first desktop of its owner failed. Iglu opens no desktop before the igloo has enrolled, so the agent enrols later instead: 10 to 12 minutes after the start there. Windows Server has no such account.
+- **After ten minutes it stops waiting**, so that a Windows that never turns the account off still gets its igloo. Iglu gives a Windows igloo 20 minutes to enrol.
+- **Rejected:** `OOBEComplete` and `OOBEInProgress`, which Windows has for this. The function says no until somebody has signed in to a desktop, and the registry value is 0 from the start.
