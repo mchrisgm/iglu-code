@@ -48,8 +48,7 @@ test('a person requests access to a locked feature, then withdraws it', async ({
 })
 
 // Neither person is in a group, so their requests go straight to helpdesk.
-// Jane decides as helpdesk on desktop; on phone admins.spec signs Jane out
-// everywhere, so Carol (admin) decides there.
+// Jane decides as helpdesk on desktop, and Carol as an admin on phone.
 const asker: Record<string, { name: string; approve: boolean; decider: string }> = {
   desktop: { name: 'Nina Nash', approve: true, decider: 'Jane Jones' },
   'phone-360': { name: 'Gina Gray', approve: false, decider: 'Carol Clark' },
