@@ -32,6 +32,8 @@ type vm struct {
 	gone            chan struct{}
 	qga, qmp        string
 	disk, vars, tpm string
+	mem             string
+	noTPM, noHV, v2 bool
 }
 
 func sh(name string, args ...string) string {
@@ -51,7 +53,7 @@ func (v *vm) boot(mac string, cds ...string) {
 	_ = os.Remove(v.qmp)
 	tpmSock := filepath.Join(run, "tpm.sock")
 	_ = os.Remove(tpmSock)
-	tpm := exec.Command("swtpm", "socket", "--tpmstate", "dir="+v.tpm, "--ctrl", "type=unixio,path="+tpmSock, "--tpm2")
+	tpm := exec.Command("swtpm", "socket", "--tpmstate", "dir="+v.tpm, "--ctrl", "type=unixio,path="+tpmSock, "--tpm2", "--terminate")
 	must(tpm.Start())
 	go func() { _ = tpm.Wait() }()
 	for i := 0; i < 50; i++ {
@@ -74,6 +76,23 @@ func (v *vm) boot(mac string, cds ...string) {
 		"-device", "virtio-serial", "-chardev", "socket,path=" + v.qga + ",server=on,wait=off,id=qga0", "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
 		"-qmp", "unix:" + v.qmp + ",server=on,wait=off", "-display", "none", "-vga", "std", "-device", "qemu-xhci", "-device", "usb-tablet",
 		"-rtc", "base=localtime,driftfix=slew",
+	}
+	if v.mem != "" {
+		args[7] = v.mem
+	}
+	if v.noHV {
+		args[9] = strings.Replace(args[9], "host,", "host,-vmx,-svm,", 1)
+	}
+	if v.v2 { // what igloos have: Proxmox's x86-64-v2-AES
+		args[9] = strings.Replace(args[9], "host,", "qemu64,+aes,+popcnt,+pni,+sse4.1,+sse4.2,+ssse3,", 1)
+	}
+	if v.noTPM {
+		for i, a := range args {
+			if a == "-chardev" && strings.Contains(args[i+1], "chrtpm") {
+				args = append(args[:i:i], args[i+6:]...)
+				break
+			}
+		}
 	}
 	for i, cd := range cds {
 		args = append(args, "-drive", fmt.Sprintf("file=%s,if=none,id=cd%d,media=cdrom,readonly=on", cd, i), "-device", fmt.Sprintf("ide-cd,drive=cd%d,bus=ide.%d,bootindex=%d", i, i, i+2))

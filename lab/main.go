@@ -275,11 +275,15 @@ const state = `$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\Curre
 func main() {
 	log.SetFlags(log.Ltime)
 	// The log can only be read once the run has ended.
-	time.AfterFunc(240*time.Minute, func() { log.Fatal("out of time") })
+	time.AfterFunc(330*time.Minute, func() { log.Fatal("out of time") })
 	i := serve()
 	base := build(i)
 	if base == nil {
 		os.Exit(1)
+	}
+	if plan := os.Getenv("STORMBASE"); plan != "" {
+		storm("template", base, plan)
+		return
 	}
 	if !igloos(i, base) {
 		os.Exit(1)
@@ -467,7 +471,6 @@ func (i *iglu) starts(name string, of *vm) {
 func igloos(i *iglu, base *vm) bool {
 	ctx := context.Background()
 
-
 	// An igloo from the template.
 	one := copies("one", "10.0.2.21", 21, base, false)
 	one.boot("52:54:00:00:00:21", drive("iglu-emil-1", one.ip, "11111111-0000-4000-8000-000000000001"))
@@ -550,6 +553,10 @@ func igloos(i *iglu, base *vm) bool {
 	three := copies("three", "10.0.2.23", 23, two, true)
 	pieces := left(three.disk, "the-small-one-costs-42", draft, "hush-token-1234", "hush-4711", secure, secure+"1")
 	owners(three.disk, pieces)
+	if plan := os.Getenv("STORM"); plan != "" {
+		storm("team template", three, plan)
+		return true
+	}
 	i.starts("team template", three)
 	i.mu.Lock()
 	i.key = key
