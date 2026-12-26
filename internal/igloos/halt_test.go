@@ -111,7 +111,8 @@ func TestHaltWaitsForAnIglooBusyWithAnotherAction(t *testing.T) {
 	}
 
 	f.exec(t, `UPDATE igloos SET status = 'stopping' WHERE id = $1`, id)
-	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	haltWait = time.Hour // so that the time is up while it waits, not in the middle of a query
+	short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()
 	if _, err := f.Halt(short, id.String(), HardStop, audit.Event{}); err == nil || !strings.Contains(err.Error(), "stayed stopping") {
 		t.Errorf("an igloo that never settles = %v", err)
