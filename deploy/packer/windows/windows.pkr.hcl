@@ -251,7 +251,8 @@ build {
   provisioner "windows-restart" {
     restart_timeout = "30m"
   }
-  # Twice: some updates are offered once others are in.
+  # Twice: some updates are offered once others are in. Windows may restart once more by
+  # itself some minutes after an update, and check_registry waits until it has.
   provisioner "powershell" {
     elevated_user     = "S-1-5-18"
     elevated_password = ""
@@ -259,6 +260,7 @@ build {
   }
   provisioner "windows-restart" {
     restart_timeout = "60m"
+    check_registry  = true
   }
   provisioner "powershell" {
     elevated_user     = "S-1-5-18"
@@ -267,6 +269,7 @@ build {
   }
   provisioner "windows-restart" {
     restart_timeout = "60m"
+    check_registry  = true
   }
   provisioner "powershell" {
     inline = ["& \"${local.cd}\\scan.ps1\""]

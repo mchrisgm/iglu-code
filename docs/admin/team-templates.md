@@ -65,7 +65,7 @@ What colleagues can use is put aside first, and the new account gets it:
 | The user's list of folders for programs (`Path`) | Their other variables, and settings of programs in the registry |
 
 Then Sysprep makes that Windows ready for new igloos, as when its template was built. Before and after that the agent writes over the free space of the disk, and on Windows 11 also over the
-space that Windows keeps for updates. This takes from some minutes to two hours, depending on how large and how fast the disk is. Pieces of a few kilobytes can stay where other files
+space that Windows keeps for updates. Windows' event logs start empty. This takes from some minutes to two hours, depending on how large and how fast the disk is. Pieces of up to about 64 KB can stay where other files
 have an unused end. Programs do not show them, but somebody with administrator rights in an igloo made from the template could read them from the disk.
 
 The author can keep the work folder. Its clones then lose their remotes, their settings and their logs,

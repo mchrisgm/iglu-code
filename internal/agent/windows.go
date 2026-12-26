@@ -123,7 +123,7 @@ type Machine interface {
 	// Generalise has Windows forget what must not be the same in two igloos, with
 	// Sysprep. The next start is that of a new igloo.
 	Generalise(ctx context.Context) error
-	// Overwrite writes over what was deleted from the disk.
+	// Overwrite empties the event logs and writes over what was deleted from the disk.
 	Overwrite(ctx context.Context) error
 }
 
