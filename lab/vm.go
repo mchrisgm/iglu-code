@@ -95,7 +95,8 @@ func (v *vm) boot(mac string, cds ...string) {
 	}
 	if kind := v.kind(); strings.HasPrefix(kind, "pve") {
 		// What PVE::QemuServer writes for "ostype: win11", in CPUConfig.pm and Machine.pm.
-		model := "qemu64,+aes,+pni,+popcnt,+sse4.1,+sse4.2,+ssse3"
+		// Ubuntu's QEMU gives qemu64 nested virtualisation (svm), Proxmox's does not.
+		model := "qemu64,-svm,+aes,+pni,+popcnt,+sse4.1,+sse4.2,+ssse3"
 		if kind == "pvehost" {
 			model = "host"
 		}
