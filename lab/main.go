@@ -548,7 +548,7 @@ func igloos(i *iglu, base *vm, until time.Time) bool {
 	}
 	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "1"}) // had it started again
 	log.Printf("desktop again: %v", err)
-	internet(true) // an igloo gets packages from Iglu's proxy, which isn't here
+	internet(true)                                                                                                                                            // an igloo gets packages from Iglu's proxy, which isn't here
 	one.step(time.Minute, `wevtutil.exe cl 'Windows PowerShell'; Get-Item 'C:\Windows\System32\winevt\Logs\Windows PowerShell.evtx' | ForEach-Object Length`) // what follows is in its first 64 KB
 	i.job(c, `whoami /user; python -m pip install --user cowsay 2>&1 | Select-Object -Last 2; $t = "$env:LOCALAPPDATA\Programs\quote"; mkdir $t | Out-Null; Set-Content $t\quote.cmd '@echo quoted'; setx PATH "$t"; setx QUOTES_KEY hush-4711`)
 	internet(false)
