@@ -234,8 +234,8 @@ func left(disk string, words ...string) (runs [][2]int64) {
 					}
 					at += n + len(p)
 					found[kind+" "+w]++
-					if at := size - int64(keep) + int64(at-len(p)); w == draft { // where it goes on
-						if n := len(runs) - 1; n >= 0 && at-runs[n][1] < 200 {
+					if at := size - int64(keep) + int64(at-len(p)); !strings.HasPrefix(w, secure) { // where it goes on
+						if n := len(runs) - 1; n >= 0 && max(at-runs[n][1], runs[n][1]-at) < 200 {
 							runs[n][1] = at
 						} else {
 							runs = append(runs, [2]int64{at, at})
@@ -549,6 +549,7 @@ func igloos(i *iglu, base *vm, until time.Time) bool {
 	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "1"}) // had it started again
 	log.Printf("desktop again: %v", err)
 	internet(true) // an igloo gets packages from Iglu's proxy, which isn't here
+	one.step(time.Minute, `wevtutil.exe cl 'Windows PowerShell'; Get-Item 'C:\Windows\System32\winevt\Logs\Windows PowerShell.evtx' | ForEach-Object Length`) // what follows is in its first 64 KB
 	i.job(c, `whoami /user; python -m pip install --user cowsay 2>&1 | Select-Object -Last 2; $t = "$env:LOCALAPPDATA\Programs\quote"; mkdir $t | Out-Null; Set-Content $t\quote.cmd '@echo quoted'; setx PATH "$t"; setx QUOTES_KEY hush-4711`)
 	internet(false)
 	i.job(c, `Set-Content kept.txt kept; Set-Content $HOME\Documents\small.txt 'the-small-one-costs-42'; Set-Content $HOME\Documents\drafts.txt ('the-big-one-costs-4711 ' * 200000); 1..60 | ForEach-Object { [IO.File]::WriteAllText("$HOME\Documents\more-$_.txt", 'the-big-one-costs-4711 ' * 200000) }; mkdir $env:APPDATA\Quotes | Out-Null; Set-Content $env:APPDATA\Quotes\token.txt 'hush-token-1234'; `+
