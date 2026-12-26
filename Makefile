@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build programs lint test test-go test-web test-idp test-proxmox test-proxmox-home audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc demo-home demo-first-start clients-deps clients
+.PHONY: build programs lint test test-go test-web test-web-desktop test-web-phone test-idp test-proxmox test-proxmox-home audit generate db-up db-down web-deps web-build demo demo-fresh demo-oidc demo-home demo-first-start clients-deps clients
 
 build: web-build programs ## Static binaries in ./bin, with the web app embedded
 
@@ -122,7 +122,7 @@ db-down: ## Stop the development Postgres and discard its data
 	$(COMPOSE) --profile demo-data down --volumes
 
 ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
-test-go test-web: db-up
+test-go test-web-desktop test-web-phone: db-up
 endif
 test: test-go test-web ## Every test
 
@@ -137,11 +137,16 @@ $(JUPYTER_TEST)/installed: deploy/template/provision.sh
 		"jupyter-server-ydoc==$$(version JUPYTER_SERVER_YDOC_VERSION)" "jupyter-ydoc==$$(version JUPYTER_YDOC_VERSION)" "pycrdt==$$(version PYCRDT_VERSION)"
 	touch $@
 
-test-web: build clients-deps $(JUPYTER_TEST)/installed ## Vitest, Playwright against the built server in mock mode, and the editor integrations' tests
-	npm --prefix web test
-	npm --prefix web run e2e
+test-web: test-web-desktop test-web-phone ## Vitest, Playwright and the editor integrations' tests
+
+test-web-phone: build ## Playwright against the built server in mock mode at phone size, and the servers that have a suite of their own
+	IGLU_E2E_SIZE=phone-360 npm --prefix web run e2e
 	npm --prefix web run e2e:no-microsoft
 	npm --prefix web run e2e:home
+
+test-web-desktop: build clients-deps $(JUPYTER_TEST)/installed ## Vitest, Playwright at desktop size, and the editor integrations' tests
+	npm --prefix web test
+	IGLU_E2E_SIZE=desktop npm --prefix web run e2e
 	npm --prefix $(VSCODE_IGLU) test
 	node --test deploy/template/collab/*.test.mjs
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
