@@ -10,11 +10,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+	"golang.org/x/sys/windows/svc/eventlog"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -89,7 +91,9 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		apart(t)
 		restarted(t, session, old)
 		began := time.Now()
+		quiet := talking(t)
 		got, err := c.Sanitise(ctx, req)
+		quiet()
 		t.Logf("it took %s: %+v", time.Since(began).Round(time.Second), got.Items)
 		must(t, err)
 		if got.Contents == nil || len(got.Contents.Programs) < 5 || len(got.Contents.Pip) == 0 {
@@ -207,6 +211,43 @@ func filler(t *testing.T, leave uint64) {
 		f, err := os.Create(`C:\iglu-test\filler`)
 		must(t, err)
 		must(t, errors.Join(f.Truncate(int64(free-leave)), f.Close()))
+	}
+}
+
+// talking has Windows write events while the disk is full. Without it a log meets the
+// full disk only now and then.
+func talking(t *testing.T) (quiet func()) {
+	t.Helper()
+	at, err := windows.UTF16PtrFromString(`C:\`)
+	must(t, err)
+	end, events := make(chan struct{}), 0
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-end:
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+			var free uint64
+			if err := windows.GetDiskFreeSpaceEx(at, &free, nil, nil); err != nil || free > 50<<20 {
+				continue
+			}
+			if l, err := eventlog.Open("iglu-test"); err == nil { // it is not there while its service starts
+				if l.Info(1, strings.Repeat("x", 4000)) == nil {
+					events++
+				}
+				_ = l.Close()
+			}
+		}
+	})
+	return func() {
+		close(end)
+		wg.Wait()
+		if events == 0 {
+			t.Error("Windows wrote no event while the disk was full")
+		}
+		t.Logf("%d events while the disk was full", events)
 	}
 }
 
