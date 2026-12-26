@@ -22,28 +22,29 @@ function Full([int]$seconds) {
     "again $((Get-Volume -DriveLetter C).SizeRemaining) bytes free"
 }
 "$(whoami) $((Get-CimInstance Win32_OperatingSystem).Version)"
-Cleanup 'untouched'
-"--- a full disk alone"
-Full 20
-Cleanup 'after a full disk'
-"--- as it is now: new files, service started, full disk"
+$tag = "$env:SystemRoot\System32\Sysprep\Sysprep_succeeded.tag"
+$panther = "$env:SystemRoot\System32\Sysprep\Panther"
+function Sysprep([string]$when) {
+    "--- sysprep $when; tag before: $(Test-Path $tag)"
+    $from = @(Get-Content "$panther\setuperr.log" -ErrorAction SilentlyContinue).Count
+    $act = @(Get-Content "$panther\setupact.log" -ErrorAction SilentlyContinue).Count
+    $p = Start-Process -FilePath "$env:SystemRoot\System32\Sysprep\sysprep.exe" -ArgumentList '/generalize', '/oobe', '/mode:vm', '/quiet', '/quit' -PassThru
+    $null = $p.Handle
+    if (-not $p.WaitForExit(600000)) { 'still running after 10 minutes'; $p.Kill() }
+    "exit code: $($p.ExitCode); tag: $(Test-Path $tag); state: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState)"
+    Get-Content "$panther\setuperr.log" -ErrorAction SilentlyContinue | Select-Object -Skip $from | Select-Object -Last 12
+    '... and the last lines of setupact.log'
+    Get-Content "$panther\setupact.log" -ErrorAction SilentlyContinue | Select-Object -Skip $act | Select-Object -Last 8
+}
+"state: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState)"
+$forAll = @(Get-AppxProvisionedPackage -Online).DisplayName
+foreach ($app in Get-AppxPackage -AllUsers | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework -and $forAll -notcontains $_.Name }) {
+    try { Remove-AppxPackage -AllUsers -Package $app.PackageFullName } catch { "$($app.Name) stays: $_" }
+}
 FreshLogs; Start-Service EventLog -ErrorAction SilentlyContinue
-"service $((Get-Service EventLog).Status), $((Get-ChildItem $logs).Count) files"
-Full 90
-"service $((Get-Service EventLog).Status), $((Get-ChildItem $logs).Count) files"
-Cleanup 'new files, then a full disk'
-Start-Sleep 30
-Cleanup 'half a minute later'
-"--- the service off while the disk is full"
-Set-Service EventLog -StartupType Disabled; "disabled $?"
-FreshLogs
-Full 90
-"service $((Get-Service EventLog).Status), $((Get-ChildItem $logs).Count) files"
-Set-Service EventLog -StartupType Automatic; "automatic $?"
-Start-Service EventLog; "started $?, $((Get-Service EventLog).Status)"
-Cleanup 'service off while full'
-"start type $((Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").StartMode)"
-"--- and once more"
+Full 60
+Cleanup 'broken on purpose'
+Sysprep 'with the broken service'
 Set-Service EventLog -StartupType Disabled; FreshLogs; Full 5; Set-Service EventLog -StartupType Automatic; Start-Service EventLog
-Cleanup 'once more'
-Get-WinEvent -LogName System -MaxEvents 3 | ForEach-Object { "works: $($_.Id) $($_.ProviderName)" }
+Cleanup 'repaired'
+Sysprep 'with the service repaired'
