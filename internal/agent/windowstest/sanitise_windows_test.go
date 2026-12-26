@@ -81,6 +81,9 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 
 		must(t, os.Remove(`C:\Program Files\Iglu\publish\sysprep.ps1`)) // read-only, from the CD
 		must(t, os.WriteFile(`C:\Program Files\Iglu\publish\sysprep.ps1`, []byte(`if (Get-LocalUser iglu -ErrorAction SilentlyContinue) { throw 'the user is still there' }
+# Sysprep's own step for the event logs, which fails for good if one of them met a full disk.
+Add-Type -Namespace Iglu -Name Logs -MemberDefinition '[DllImport("wevtapi.dll")] public static extern uint EvtIntSysprepCleanup();'
+$is = [Iglu.Logs]::EvtIntSysprepCleanup(); if ($is) { throw "Sysprep cannot clear the event logs: $is" }
 Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		filler(t, 3<<30)
 		apart(t)

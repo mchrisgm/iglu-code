@@ -20,10 +20,15 @@ $bytes = New-Object byte[] 24
 $answers = "$env:SystemRoot\System32\Sysprep\iglu-unattend.xml"
 [IO.File]::WriteAllText($answers, (Get-Content -Raw 'C:\Program Files\Iglu\publish\unattend.xml').Replace('@PASSWORD@', 'aA1' + [Convert]::ToBase64String($bytes)))
 
+# Sysprep makes this file at its very end. When a step fails halfway it can still end with 0
+# and leave Windows in the state that it was to reach.
+$done = "$env:SystemRoot\System32\Sysprep\Sysprep_succeeded.tag"
+Remove-Item -Force $done -ErrorAction SilentlyContinue
+
 $p = Start-Process -FilePath "$env:SystemRoot\System32\Sysprep\sysprep.exe" -ArgumentList '/generalize', '/oobe', '/mode:vm', '/quiet', '/quit', "/unattend:$answers" -Wait -PassThru
 Remove-Item -Force $answers
 $is = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
-if ($is -ne 'IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE') {
+if (-not (Test-Path $done) -or $is -ne 'IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE') {
     $why = (Get-Content "$env:SystemRoot\System32\Sysprep\Panther\setuperr.log" -Tail 10 -ErrorAction SilentlyContinue) -join "`n"
-    throw "Sysprep ended with $($p.ExitCode) and left Windows as ${is}: $why"
+    throw "Sysprep failed with exit code $($p.ExitCode) and left Windows as ${is}: $why"
 }

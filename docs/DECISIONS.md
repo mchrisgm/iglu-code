@@ -13142,12 +13142,14 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **What stays belongs to the administrators**, with all rights for the igloo's user, who is the one member of Remote Desktop Users. So the first start of an igloo need not change the owner of each file.
 - **Sysprep runs again.** Without it every igloo of the template would have the same security identifier, keys of the machine, certificate of the remote desktop and number for the activation server.
   The template brings what this needs, in the folder `publish`, so an igloo of an older template is refused with that reason.
+  Whether it worked shows in `Sysprep_succeeded.tag`, which it makes at its very end. When a step had failed halfway, it still ended with 0 and in one of the rehearsals had set the state that Iglu looked at before.
 - **The agent writes over the free space.** Proxmox copies the disk of a virtual machine block by block, so the second copy, which leaves deleted files behind in a container, does not do so here. Zeros take no room on a storage with
   discard. It does so right after the account is gone, and again at the end. Once was not enough: one rehearsal of two found 60 KB of a deleted document on the template's disk, in a place that Windows had given to a file of its own in the meantime and not filled.
   Pieces that got into such places before, while the igloo was in use, stay: 16 to 64 KB of 280 MB of deleted documents in 5 of 12 rehearsals, in the unused ends of files that Windows makes larger than it needs. The paging file needs nothing: its key goes at each restart.
 - **Windows' event logs become new files.** Sysprep clears them, but a log that is cleared keeps in its file what the first 64 KB held, and Windows notes there the commands that people start PowerShell with. A rehearsal with
-  Windows Server 2022 found them on the template's disk. The agent ends the process of the event log service, which has one of its own, takes the files away and starts the service again: 1 to 35 seconds. **Rejected:** stopping the service, because the
-  network list service of Windows Server 2022 needs it and did not stop, and giving each log another file, which 28 of 392 logs did not take, among them that of PowerShell.
+  Windows Server 2022 found them on the template's disk. The agent ends the process of the event log service, which has one of its own, takes the files away and starts the service again: 1 to 35 seconds.
+  It does so before it writes the zeros, so that they reach the old files, and once more after them. A log that finds the disk full keeps that error, and Sysprep's step for the logs then fails (`0x70`) although there is room again. **Rejected:** stopping the service, because the
+  network list service of Windows Server 2022 needs it and did not stop; keeping it off while the disk is full, after which that version starts it only when Windows restarts (error 4201); and giving each log another file, which 28 of 392 logs did not take, among them that of PowerShell.
 - **Windows 11 gives back the space that it keeps for updates first.** Zeros do not reach these [6 to 7 GB](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-storage-reserve?view=windows-11), and a rehearsal found
   more than 60 MB of deleted documents there. The space stays free in the template and its igloos, where Iglu installs the updates and shows how full the disk is. Windows refuses while an update is under way. Then the igloo is refused too, with that reason. Windows Server keeps no such space.
 - **The copy lists its own programs, with syft, and the node compares the list with known vulnerabilities.** `iglu-hostd` would otherwise have to mount a disk that a person wrote, with a driver for NTFS in the kernel of the node.
@@ -13161,3 +13163,11 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
   while the igloo had enrolled long before, so the first desktop of its owner failed. Iglu opens no desktop before the igloo has enrolled, so the agent enrols later instead: 10 to 12 minutes after the start there. Windows Server has no such account.
 - **After ten minutes it stops waiting**, so that a Windows that never turns the account off still gets its igloo. Iglu gives a Windows igloo 20 minutes to enrol.
 - **Rejected:** `OOBEComplete` and `OOBEInProgress`, which Windows has for this. The function says no until somebody has signed in to a desktop, and the registry value is 0 from the start.
+
+## D-1021: A Windows template's build waits for the restart that Windows does by itself (§12.7, §12.18)
+
+- **Windows may restart twice after a monthly update.** It answers after the restart that Packer asked for, finishes the update, and restarts once more by itself one to two minutes later. The next step of the build then lost its connection, and Packer gave up
+  ([a run of the build steps without the change](https://github.com/mchrisgm/iglu-code/actions/runs/51945522286)). Windows Server 2022, Windows Server 2025 and Windows 11 all did this with the updates of December 2026.
+- **Packer's own `check_registry` waits for it.** After a restart, [`windows-restart`](https://developer.hashicorp.com/packer/docs/provisioners/windows-restart) then looks whether Windows still has parts of an update to install, and goes on once it has none. In the same run the build of
+  Windows Server 2025 waited two minutes more, passed the second restart and finished, and igloos started from its template.
+- **Rejected:** a fixed pause, which is too short on a slow node and too long on others.
