@@ -581,8 +581,19 @@ func igloos(i *iglu, base *vm, until time.Time) bool {
 		`Set-Content -Encoding UTF8 $f ($x -replace '<settings pass="generalize">', '<settings pass="generalize"><component name="Microsoft-Windows-Security-SPP" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><SkipRearm>1</SkipRearm></component>'); (Get-Content -Raw $f).Length - $x.Length`)
 	const key = "team-key-team-key-team-key-team-key-team-key"
 	began := time.Now()
-	report, err := c.Sanitise(ctx, agentapi.SanitiseRequest{MAC: mac, KeepWork: true, BuildID: "team-quotes-1", EnrolKey: key, CA: i.ca})
+	watching, stop := context.WithCancel(ctx)
+	told := make(chan struct{})
+	go func() { two.cleaning(watching, stop); close(told) }()
+	report, err := c.Sanitise(watching, agentapi.SanitiseRequest{MAC: mac, KeepWork: true, BuildID: "team-quotes-1", EnrolKey: key, CA: i.ca})
 	log.Printf("CLEANED in %s: %v\n%+v", time.Since(began).Round(time.Second), err, report.Items)
+	if err != nil {
+		select {
+		case <-told:
+		case <-time.After(15 * time.Minute):
+		}
+	}
+	stop()
+	<-told
 	if report.Contents != nil {
 		log.Printf("%d programs, %d Python packages, %d bytes of parts", len(report.Contents.Programs), len(report.Contents.Pip), len(report.Contents.SBOM))
 	}

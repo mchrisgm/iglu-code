@@ -12,9 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: 1, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "", packer: "new" }
-          - { n: 2, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "", packer: "new" }
-          - { n: 3, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "", packer: "old" }
+          - { n: 1, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "1", variants: "", packer: "" }
+          - { n: 2, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "1", variants: "", packer: "" }
+          - { n: 3, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "1", variants: "", packer: "" }
+          - { n: 4, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "1", variants: "", packer: "" }
+          - { n: 5, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "1", variants: "", packer: "" }
+          - { n: 6, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "1", variants: "", packer: "" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
