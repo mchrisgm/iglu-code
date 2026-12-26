@@ -304,5 +304,9 @@ func (v *vm) restart() bool {
 		}
 		time.Sleep(time.Second)
 	}
-	return v.up(20 * time.Minute)
+	if !v.up(time.Hour) {
+		return false
+	}
+	time.Sleep(2 * time.Minute) // updates may restart it once more
+	return v.up(time.Hour)
 }

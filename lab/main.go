@@ -367,8 +367,11 @@ func build(i *iglu) *vm {
 		return nil
 	}
 	if os.Getenv("UPDATES") != "" {
-		v.step(120*time.Minute, fmt.Sprintf(at, "updates.ps1"))
-		v.restart()
+		for range 2 { // as windows.pkr.hcl does
+			if !v.step(120*time.Minute, fmt.Sprintf(at, "updates.ps1")) || !v.restart() {
+				return nil
+			}
+		}
 	}
 	v.step(30*time.Minute, fmt.Sprintf(at, "scan.ps1")+`; (Get-Item C:\iglu-build\*.json) | ForEach-Object { "$($_.Name) $($_.Length)" }`)
 	v.step(time.Minute, `Set-Content C:\iglu-build\enrol.key build-key`)

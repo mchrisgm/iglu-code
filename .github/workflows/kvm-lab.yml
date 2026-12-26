@@ -12,12 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: 1, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "v2:180", stormbase: "", cpu: v2 }
-          - { n: 2, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "v2:180", stormbase: "", cpu: v2 }
-          - { n: 3, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "v2:180", stormbase: "", cpu: v2 }
-          - { n: 4, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "15", main: false, storm: "", stormbase: "", cpu: v2 }
-          - { n: 5, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "15", main: false, storm: "", stormbase: "", cpu: v2 }
-          - { n: 6, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "15", main: false, storm: "", stormbase: "", cpu: v2 }
+          - { n: 1, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "" }
+          - { n: 2, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
+          - { n: 3, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
+          - { n: 4, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,4 +75,4 @@ jobs:
           echo "the image is $IMAGE"
           export RDP=$(command -v xfreerdp3 || command -v xfreerdp)
           Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
-          STARTS=${{ matrix.starts }} ONLY=${{ matrix.only }} WIPE=${{ matrix.wipe }} RESERVE=${{ matrix.reserve }} DRIVERS=${{ matrix.drivers }} STORM=${{ matrix.storm }} STORMBASE=${{ matrix.stormbase }} CPU=${{ matrix.cpu }} /tmp/lab
+          STARTS=${{ matrix.starts }} ONLY=${{ matrix.only }} WIPE=${{ matrix.wipe }} RESERVE=${{ matrix.reserve }} DRIVERS=${{ matrix.drivers }} STORM=${{ matrix.storm }} STORMBASE=${{ matrix.stormbase }} CPU=${{ matrix.cpu }} UPDATES=${{ matrix.updates }} /tmp/lab
