@@ -21,24 +21,26 @@ Start-Sleep 5
 wevtutil.exe cl 'Windows PowerShell'; wevtutil.exe cl Application
 Look 'before'
 $before = Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName) $($_.LogFilePath) $($_.IsEnabled) $($_.MaximumSizeInBytes) $($_.SecurityDescriptor)" }
+try { ([IO.File]::Open("$logs\Windows PowerShell.evtx", 'Open', 'ReadWrite', 'ReadWrite, Delete')).Close(); 'can be written' } catch { "cannot be written: $_" }
+"failure actions: $((sc.exe qfailure EventLog) -join ' ')"
 foreach ($turn in 1..3) {
     $w = Measure-Command {
-        $log = Get-Service EventLog
-        $others = @($log.DependentServices | Where-Object Status -eq Running)
-        "depending: $(($log.DependentServices | ForEach-Object { "$($_.Name)=$($_.Status)" }) -join ' ')" | Out-Host
-        foreach ($try in 1..5) {
-            try { Stop-Service EventLog -Force -ErrorAction Stop -WarningAction SilentlyContinue; "stopped at try $try" | Out-Host; break } catch { "try ${try}: $_" | Out-Host; Start-Sleep 5 }
-        }
-        foreach ($f in Get-ChildItem $logs) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch { "$($f.Name) cannot go: $_" | Out-Host } }
+        $id = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
+        "in the same process: $((Get-CimInstance Win32_Service -Filter "ProcessId = $id").Name -join ' ')" | Out-Host
+        try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { "not ended: $_" | Out-Host }
+        Wait-Process -Id $id -Timeout 20 -ErrorAction SilentlyContinue
+        "service $((Get-Service EventLog).Status)" | Out-Host
+        foreach ($f in Get-ChildItem $logs) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch { "$($f.Name) cannot go: $_" | Out-Host; break } }
         "files left $((Get-ChildItem $logs).Count), service $((Get-Service EventLog).Status)" | Out-Host
         Start-Service EventLog
-        foreach ($o in $others) { try { Start-Service $o.Name -ErrorAction Stop } catch { "$($o.Name): $_" | Out-Host } }
+        "depending: $(((Get-Service EventLog).DependentServices | ForEach-Object { "$($_.Name)=$($_.Status)" }) -join ' ')" | Out-Host
     }
     "turn $turn took $($w.TotalSeconds)"
     if ($turn -eq 1) { Look 'after turn 1' }
     powershell.exe -NoProfile -NonInteractive -Command "`$x = 'hush-quick-4711'; whoami" | Out-Null
     Start-Sleep 20
 }
+Get-Process -Id (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId | ForEach-Object { "now $($_.Name) $($_.Id)" }
 wevtutil.exe cl 'Windows PowerShell'
 Look 'after'
 $after = Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName) $($_.LogFilePath) $($_.IsEnabled) $($_.MaximumSizeInBytes) $($_.SecurityDescriptor)" }
