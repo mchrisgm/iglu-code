@@ -266,7 +266,7 @@ sign-ins and locks. The [live console](live-console.md) reads the agent's log. W
 | What people see | Look at |
 |---|---|
 | **Iglu could not open the desktop** | Is `guacd` running, at the address in Settings? Iglu's log says why, as `desktop.failed` |
-| **This desktop is getting ready** for minutes | The igloo's agent has not reported that Windows is ready. The first start takes several minutes |
+| **This desktop is getting ready** for minutes | The igloo's agent has not reported that Windows is ready. The first start takes several minutes, and up to 15 in Windows 11, which sets itself up first |
 | **This desktop must be recorded, and the recording stopped** | Is the shared folder set, with free space, and does `guacd` run as Iglu's user? |
 | There is no **Iglu** drive | Upload and download are not both on, or the shared folder is not set |
 | **Activate Windows** in the corner | The activation server. It answers Windows 11 only once 25 computers have asked it, and Windows Server once 5 have |
