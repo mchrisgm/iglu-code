@@ -83,7 +83,7 @@ func (v *vm) boot(mac string, cds ...string) {
 	if v.noHV {
 		args[9] = strings.Replace(args[9], "host,", "host,-vmx,-svm,", 1)
 	}
-	if v.v2 { // what igloos have: Proxmox's x86-64-v2-AES
+	if v.v2 || os.Getenv("CPU") == "v2" { // what igloos have: Proxmox's x86-64-v2-AES
 		args[9] = strings.Replace(args[9], "host,", "qemu64,+aes,+popcnt,+pni,+sse4.1,+sse4.2,+ssse3,", 1)
 	}
 	if v.noTPM {
