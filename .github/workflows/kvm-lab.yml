@@ -12,8 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false }
-          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: wipe }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,7 +49,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p bin/clients
-          GOOS=windows go build -trimpath -o bin/ ./cmd/iglu-agent ./cmd/iglu-data
+          GOOS=windows go build -trimpath -o bin/ ./cmd/iglu-agent ./cmd/iglu-data ./lab/wipe
           npm --prefix clients/vscode-iglu ci
           npm --prefix clients/vscode-iglu run package
           cp clients/vscode-iglu/iglu.vsix bin/clients/iglu.vsix
@@ -71,4 +70,4 @@ jobs:
           echo "the image is $IMAGE"
           export RDP=$(command -v xfreerdp3 || command -v xfreerdp)
           Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
-          DRIVERS=${{ matrix.drivers }} /tmp/lab
+          ONLY=${{ matrix.only }} DRIVERS=${{ matrix.drivers }} /tmp/lab

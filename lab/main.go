@@ -288,7 +288,7 @@ func build(i *iglu) *vm {
 	must(os.MkdirAll(cd, 0o755))
 	const scripts = "deploy/packer/windows/"
 	for _, from := range []string{scripts + "bootstrap.ps1", scripts + "setup.ps1", scripts + "scan.ps1", scripts + "seal.ps1", scripts + "start-here.html", scripts + "pins.ps1", scripts + "inventory.ps1", scripts + "sysprep.ps1",
-		"internal/agent/windows/updates.ps1", "deploy/template/iglu-hooks/pre-commit", "clients/iglu_data/iglu_data.py", "bin/iglu-agent.exe", "bin/iglu-data.exe", "bin/clients/iglu.vsix"} {
+		"internal/agent/windows/updates.ps1", "deploy/template/iglu-hooks/pre-commit", "clients/iglu_data/iglu_data.py", "bin/iglu-agent.exe", "bin/iglu-data.exe", "bin/wipe.exe", "bin/clients/iglu.vsix"} {
 		sh("cp", from, cd)
 	}
 	must(os.WriteFile(filepath.Join(cd, "iglu-internal-ca.pem"), []byte(i.ca), 0o644))
@@ -346,6 +346,10 @@ func build(i *iglu) *vm {
 	if !v.up(90 * time.Minute) {
 		return nil
 	}
+	if os.Getenv("ONLY") == "wipe" {
+		reserve(v)
+		os.Exit(0)
+	}
 	v.step(time.Minute, state)
 	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\%s')`
 	if !v.step(60*time.Minute, fmt.Sprintf(at, "setup.ps1")) {
@@ -372,6 +376,34 @@ Register-ScheduledTask lab-watch -Force -User SYSTEM -RunLevel Highest -Trigger 
 	v.step(time.Minute, state)
 	v.off()
 	return v
+}
+
+// reserve asks whether the space that Windows 11 holds back keeps deleted files.
+func reserve(v *vm) {
+	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\wipe.exe') 2>&1; "wiped $LASTEXITCODE"; `
+	const show = `fsutil.exe storagereserve query C:; Get-WindowsReservedStorageState -Online | Format-List *; fsutil.exe volume diskfree C:; `
+	const files = `mkdir C:\docs | Out-Null; 1..300 | ForEach-Object { [IO.File]::WriteAllText("C:\docs\$_.txt", 'the-big-one-costs-4711 ' * 200000) }; Write-VolumeCache C; Remove-Item -Recurse -Force C:\docs; `
+	again := func() {
+		v.off()
+		left(v.disk, draft)
+		v.boot("52:54:00:00:00:01", dir+"/windows.iso", dir+"/virtio.iso", dir+"/iglu.iso")
+		v.up(20 * time.Minute)
+	}
+	v.step(time.Minute, `mkdir C:\ProgramData\Iglu\state -Force | Out-Null; manage-bde.exe -status C:; vssadmin.exe list shadowstorage; `+show)
+	v.step(10*time.Minute, files+show)
+	v.step(30*time.Minute, at+show)
+	log.Print("EXPERIMENT as it is now")
+	again()
+	v.step(5*time.Minute, `Set-WindowsReservedStorageState -Online -State Disabled; "disabled $?"; `+show)
+	v.step(30*time.Minute, at+show)
+	log.Print("EXPERIMENT without the reserve")
+	again()
+	v.step(10*time.Minute, files+show)
+	v.step(30*time.Minute, at+show)
+	log.Print("EXPERIMENT without the reserve, new files")
+	again()
+	v.step(5*time.Minute, `defrag.exe C: /L /U /V; "defrag $LASTEXITCODE"; Optimize-Volume -DriveLetter C -ReTrim; "retrim $?"; Get-PhysicalDisk | Format-List BusType, MediaType; Get-Volume C | Format-List *; Set-WindowsReservedStorageState -Online -State Enabled; "enabled $?"; `+show)
+	v.off()
 }
 
 func igloos(i *iglu, base *vm) bool {
@@ -463,6 +495,13 @@ func igloos(i *iglu, base *vm) bool {
 	i.mu.Unlock()
 	three.boot("52:54:00:00:00:23", drive("iglu-bob-1", three.ip, "11111111-0000-4000-8000-000000000003"))
 	if c = i.wait(three, 3, 15*time.Minute); c == nil {
+		select {
+		case <-three.gone: // it has turned itself off
+			three.boot("52:54:00:00:00:23", drive("iglu-bob-1", three.ip, "11111111-0000-4000-8000-000000000003"))
+			three.up(10 * time.Minute)
+			three.step(2*time.Minute, watched)
+		default:
+		}
 		three.screen("not enrolled")
 		three.step(time.Minute, state)
 		three.step(time.Minute, logs)
