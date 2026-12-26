@@ -1,7 +1,7 @@
 import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
-// Each project asks as its own person; neither is in a group, so helpdesk (or an
-// admin on phone, where admins.spec signs Jane out everywhere) decides.
+// Each project asks as its own person; neither is in a group, so helpdesk or an
+// admin decides.
 const cast: Record<string, { asker: string; decider: string }> = {
   desktop: { asker: 'Quinn Quist', decider: 'Jane Jones' },
   'phone-360': { asker: 'Rita Rossi', decider: 'Carol Clark' },

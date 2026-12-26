@@ -140,14 +140,15 @@ func subcommand(ctx context.Context, args []string) (bool, error) {
 	return false, nil
 }
 
-// network waits for the network card that leads to Iglu: Windows starts services
-// before its network, and gives cards names in its own language.
+// network waits for the network card that leads to Iglu, and for the end of the igloo's
+// first start: Windows starts services before both. It gives cards names in its own
+// language.
 func network(ctx context.Context, name string, iglu netip.Addr) (*net.Interface, error) {
 	if name != "" {
 		return net.InterfaceByName(name)
 	}
-	for {
-		if nic, err := towards(iglu); err == nil {
+	for began := time.Now(); ; {
+		if nic, err := towards(iglu); err == nil && (agent.Welcomed() || time.Since(began) > 10*time.Minute) {
 			return nic, nil
 		}
 		select {

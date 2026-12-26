@@ -225,6 +225,13 @@ func (m *System) Generalise(ctx context.Context) error {
 // and an administrator of an igloo made from it could read there what this one held.
 // Zeros take no room on the storage.
 func (*System) Overwrite(ctx context.Context) error {
+	// Windows 11 keeps some gigabytes for its updates, which zeros would not reach.
+	// https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-storage-reserve?view=windows-11
+	if _, err := powershell(ctx, `trap { [Console]::Error.WriteLine("$_"); exit 1 }
+$ErrorActionPreference = 'Stop'
+if ((Get-WindowsReservedStorageState).ReservedStorageState -ne 'Disabled') { Set-WindowsReservedStorageState -State Disabled }`, struct{}{}); err != nil {
+		return cannotClean{"Windows does not give back the space that it keeps for updates. Restart the igloo, so that updates finish, save it and publish again. " + err.Error()}
+	}
 	tmp, err := os.MkdirTemp(agentapi.WindowsState, "free-")
 	if err == nil {
 		err = errors.Join(fill(tmp), os.RemoveAll(tmp))
