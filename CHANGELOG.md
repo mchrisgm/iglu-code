@@ -1147,6 +1147,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 ### Fixed
 
 - The igloos of a Windows template connect to Iglu. The template's last step took all rights from the key that they enrol with, so their agent could not read it. Build your Windows templates again.
+- A duplicate of a Windows igloo connects to Iglu, and so does an igloo from a Windows team template. Both start with the disk of another igloo, and their agent stopped at that igloo's log instead of enrolling.
+- The template of a Windows 11 igloo installs with nobody at the keyboard. Its installer waited for somebody to choose a country.
+- A Windows igloo that becomes a team template has its free disk space written over at once, and again at the end. Once at the end could miss a piece of a deleted file whose place Windows had already used for something else.
+- A duplicate of a Windows igloo gets a computer name of its own, from its second start on. It kept the name of the original. This needs a template built with this release.
 - An Iglu in a container scans the language versions that you import. With Trivy added as [the guide says](docs/admin/installing.md), each scan ended with "could not be unpacked", because Iglu's image has no `tar`, and the version could not be published.
 - A team template no longer keeps what `uv` saves of a person's sign-ins to package registries.
 - With the **prettier** check on, a commit with a notebook in it was always stopped, because prettier has no parser for notebooks. It passes over such files now.
