@@ -147,6 +147,7 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 	})
 
 	t.Run("kernels", func(t *testing.T) {
+		proxy(t, i)
 		// A package that did not arrive: R installs the ones that need it all the same.
 		must(t, os.Rename(`C:\ProgramData\Iglu\runtimes\r\4.6.2\library\fastmap`, `C:\iglu-test\fastmap`))
 		if got, err := c.ApplyRuntimes(ctx, req); err != nil || len(got.Kernels) != 4 {
