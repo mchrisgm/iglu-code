@@ -1,50 +1,49 @@
 $logs = "$env:SystemRoot\System32\winevt\Logs"
-function Look([string]$when) {
-    "== $when"
-    foreach ($f in Get-ChildItem $logs) {
-        try {
-            $s = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite, Delete')
-            $b = New-Object byte[] $s.Length; $n = 0
-            while ($n -lt $b.Length -and ($r = $s.Read($b, $n, $b.Length - $n))) { $n += $r }
-            $s.Close()
-            $t = [Text.Encoding]::Unicode.GetString($b); $odd = [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1)
-            $c = ([regex]::Matches($t, 'hush-quick-4711')).Count + ([regex]::Matches($odd, 'hush-quick-4711')).Count
-            if ($c) { "$($f.Name): $c of $($b.Length) bytes" }
-        } catch { "$($f.Name): $_" }
-    }
-    "$((Get-ChildItem $logs).Count) files, $((Get-ChildItem $logs | Measure-Object Length -Sum).Sum) bytes, others than evtx: $((Get-ChildItem $logs | Where-Object Extension -ne .evtx).Name -join ' ')"
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class E { [DllImport("wevtapi.dll")] public static extern uint EvtIntSysprepCleanup(); }'
+function Cleanup([string]$when) {
+    $r = try { '0x{0:x}' -f [E]::EvtIntSysprepCleanup() } catch { "$_" }
+    "SYSPREP $when -> $r"
+}
+function FreshLogs {
+    $id = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
+    if ($id) { Stop-Process -Force -Id $id -ErrorAction Stop; Wait-Process -Id $id -Timeout 30 -ErrorAction SilentlyContinue }
+    Remove-Item -Force "$logs\*" -ErrorAction Stop
+}
+function Full([int]$seconds) {
+    # Takes the whole free space without writing it, and leaves it full for a while.
+    $free = (Get-Volume -DriveLetter C).SizeRemaining
+    $f = [IO.File]::Create('C:\quick-filler'); $f.SetLength($free - 20MB)
+    $n = 20; while ($n -gt 0) { try { $f.SetLength($f.Length + 1MB) } catch { $n = 0 }; $n-- }
+    $small = New-Object byte[] 4096; $g = [IO.File]::Create('C:\quick-filler2'); try { while ($true) { $g.Write($small, 0, 4096); $g.Flush($true) } } catch { }
+    "FULL with $((Get-Volume -DriveLetter C).SizeRemaining) bytes free"
+    1..5 | ForEach-Object { powershell.exe -NoProfile -Command 'whoami' | Out-Null }
+    Start-Sleep $seconds
+    $f.Close(); try { $g.Close() } catch { }; Remove-Item C:\quick-filler, C:\quick-filler2 -Force
+    "again $((Get-Volume -DriveLetter C).SizeRemaining) bytes free"
 }
 "$(whoami) $((Get-CimInstance Win32_OperatingSystem).Version)"
-Write-EventLog -LogName Application -Source 'Application Error' -EventId 1000 -Message 'hush-quick-4711'
-1..12 | ForEach-Object { powershell.exe -NoProfile -NonInteractive -Command "`$x = 'hush-quick-4711'; whoami" | Out-Null }
-Start-Sleep 5
-wevtutil.exe cl 'Windows PowerShell'; wevtutil.exe cl Application
-Look 'before'
-$before = Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName) $($_.LogFilePath) $($_.IsEnabled) $($_.MaximumSizeInBytes) $($_.SecurityDescriptor)" }
-try { ([IO.File]::Open("$logs\Windows PowerShell.evtx", 'Open', 'ReadWrite', 'ReadWrite, Delete')).Close(); 'can be written' } catch { "cannot be written: $_" }
-"failure actions: $((sc.exe qfailure EventLog) -join ' ')"
-foreach ($turn in 1..3) {
-    $w = Measure-Command {
-        $id = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
-        "in the same process: $((Get-CimInstance Win32_Service -Filter "ProcessId = $id").Name -join ' ')" | Out-Host
-        try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { "not ended: $_" | Out-Host }
-        Wait-Process -Id $id -Timeout 20 -ErrorAction SilentlyContinue
-        "service $((Get-Service EventLog).Status)" | Out-Host
-        foreach ($f in Get-ChildItem $logs) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch { "$($f.Name) cannot go: $_" | Out-Host; break } }
-        "files left $((Get-ChildItem $logs).Count), service $((Get-Service EventLog).Status)" | Out-Host
-        Start-Service EventLog
-        "depending: $(((Get-Service EventLog).DependentServices | ForEach-Object { "$($_.Name)=$($_.Status)" }) -join ' ')" | Out-Host
-    }
-    "turn $turn took $($w.TotalSeconds)"
-    if ($turn -eq 1) { Look 'after turn 1' }
-    powershell.exe -NoProfile -NonInteractive -Command "`$x = 'hush-quick-4711'; whoami" | Out-Null
-    Start-Sleep 20
-}
-Get-Process -Id (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId | ForEach-Object { "now $($_.Name) $($_.Id)" }
-wevtutil.exe cl 'Windows PowerShell'
-Look 'after'
-$after = Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName) $($_.LogFilePath) $($_.IsEnabled) $($_.MaximumSizeInBytes) $($_.SecurityDescriptor)" }
-"differences:"; Compare-Object $before $after | Select-Object -First 20 | Format-List | Out-String
-powershell.exe -NoProfile -Command 'whoami' | Out-Null; Start-Sleep 3
-Get-WinEvent -LogName 'Windows PowerShell' -MaxEvents 3 | ForEach-Object { "works: $($_.Id)" }
+Cleanup 'untouched'
+"--- a full disk alone"
+Full 20
+Cleanup 'after a full disk'
+"--- as it is now: new files, service started, full disk"
+FreshLogs; Start-Service EventLog -ErrorAction SilentlyContinue
+"service $((Get-Service EventLog).Status), $((Get-ChildItem $logs).Count) files"
+Full 90
+"service $((Get-Service EventLog).Status), $((Get-ChildItem $logs).Count) files"
+Cleanup 'new files, then a full disk'
+Start-Sleep 30
+Cleanup 'half a minute later'
+"--- the service off while the disk is full"
+Set-Service EventLog -StartupType Disabled; "disabled $?"
+FreshLogs
+Full 90
+"service $((Get-Service EventLog).Status), $((Get-ChildItem $logs).Count) files"
+Set-Service EventLog -StartupType Automatic; "automatic $?"
+Start-Service EventLog; "started $?, $((Get-Service EventLog).Status)"
+Cleanup 'service off while full'
+"start type $((Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").StartMode)"
+"--- and once more"
+Set-Service EventLog -StartupType Disabled; FreshLogs; Full 5; Set-Service EventLog -StartupType Automatic; Start-Service EventLog
+Cleanup 'once more'
 Get-WinEvent -LogName System -MaxEvents 3 | ForEach-Object { "works: $($_.Id) $($_.ProviderName)" }
