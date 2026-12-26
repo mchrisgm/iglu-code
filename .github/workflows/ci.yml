@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
+# A push to a pull request replaces its run. Every commit on main keeps its own:
+# a run that the next push ends counts as failed.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
