@@ -109,8 +109,17 @@ func serve() *iglu {
 
 // wait waits for the agent to enrol for the nth time, and gives a client of it.
 func (i *iglu) wait(v *vm, n int, limit time.Duration) *agentapi.Client {
-	began := time.Now()
+	began, again := time.Now(), false
 	for time.Since(began) < limit {
+		if !again && time.Since(began) > limit*3/4 { // as Retry in Iglu does
+			again = true
+			if _, err := v.ask("guest-ping", struct{}{}, 5*time.Second); err != nil {
+				v.screen("tried again")
+				log.Printf("TRIED AGAIN: %s does not answer after %s: %v", v.name, time.Since(began).Round(time.Second), err)
+				v.monitor(`{"execute":"system_reset"}`)
+				began = time.Now()
+			}
+		}
 		i.mu.Lock()
 		got, last, creds := i.enrolled, i.last, i.creds
 		i.mu.Unlock()
