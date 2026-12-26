@@ -39,6 +39,7 @@ const host = "10.0.2.2"
 
 type iglu struct {
 	mu       sync.Mutex
+	deaf     bool
 	ca       string
 	key      string
 	again    bool
@@ -59,6 +60,8 @@ func (i *iglu) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer i.mu.Unlock()
 	mine := r.Header.Get("Authorization") == "Bearer "+i.creds.Token
 	switch path := r.URL.Path; {
+	case i.deaf:
+		w.WriteHeader(http.StatusServiceUnavailable)
 	case path == "/internal/enrol":
 		var ask agentapi.EnrolRequest
 		_ = json.NewDecoder(r.Body).Decode(&ask)
@@ -346,10 +349,6 @@ func build(i *iglu) *vm {
 	if !v.up(90 * time.Minute) {
 		return nil
 	}
-	if os.Getenv("ONLY") == "starts" {
-		starts(v)
-		os.Exit(0)
-	}
 	if os.Getenv("ONLY") == "wipe" {
 		wipes(v)
 		os.Exit(0)
@@ -394,7 +393,7 @@ sudo ntfsinfo -f -m $C | grep -i -E 'cluster|MFT|version|state|flags'
 echo "the list of files is in $(sudo ntfscluster -f -I 0 $C 2>/dev/null | grep -cE '^ +[0-9]+ +[0-9]+ +[0-9]+') pieces"; sudo ntfscluster -f -I 0 $C 2>&1 | head -12; sudo ntfscluster -f -I 0 $C 2>&1 | tail -4
 `
 	for _, r := range pieces[:min(len(pieces), 12)] {
-		script += fmt.Sprintf("echo \"OWNER of %d:\"; sudo ntfscluster -f -c $(( (%d - FROM) / 4096 )) $C 2>&1 | tail -4\n", r[0], r[0])
+		script += fmt.Sprintf("echo \"OWNER of %d:\"; sudo ntfscluster -f -c $(( (%d - FROM) / 4096 )) $C 2>&1 | grep -v 'is an extent' | tail -3\n", r[0], r[0])
 	}
 	script += `for d in /Windows/System32/drivers /Windows/System32/config /Windows/System32 /Windows/Boot/EFI /Windows/System32/Boot /Windows/INF /Windows/apppatch /Windows/Fonts; do
   echo "LAST in $d: $(sudo ntfsls -f -i -p $d $C 2>/dev/null | sort -n | tail -6 | tr -s ' \n' ' ')"
@@ -412,10 +411,11 @@ func wipes(v *vm) {
 	const show = `fsutil.exe storagereserve query C:; fsutil.exe volume diskfree C:; fsutil.exe fsinfo ntfsinfo C: | Select-String 'Mft|Reserved'; $e = @(fsutil.exe file queryextents 'C:\$MFT'); "the list of files is in $($e.Count) pieces"; $e[0..5]; $e[-3..-1]; @(defrag.exe C: /A /V) -match 'MFT|fragments'; `
 	const files = `mkdir C:\docs | Out-Null; 1..300 | ForEach-Object { [IO.File]::WriteAllText("C:\docs\$_.txt", 'the-big-one-costs-4711 ' * 200000) }; Write-VolumeCache C; Remove-Item -Recurse -Force C:\docs; `
 	v.step(10*time.Minute, `mkdir C:\ProgramData\Iglu\state -Force | Out-Null; `+show)
+	v.step(5*time.Minute, `Get-WindowsReservedStorageState | Format-List *; "asked $?"`)
 	if os.Getenv("RESERVE") == "off" {
 		v.step(5*time.Minute, `Set-WindowsReservedStorageState -State Disabled; "disabled $?"; Get-WindowsReservedStorageState | Format-List *`)
 	}
-	for n := 1; n <= 4; n++ {
+	for n := 1; n <= 2; n++ {
 		v.step(10*time.Minute, files)
 		v.step(30*time.Minute, fmt.Sprintf(at, os.Getenv("WIPE"))+show)
 		v.off()
@@ -432,55 +432,42 @@ func wipes(v *vm) {
 	v.off()
 }
 
-// starts looks after what Windows no longer starts: a driver at the end of the list of
-// files, Sysprep after overwriting, before it, and in between.
-func starts(base *vm) {
-	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\%s') %s 2>&1; "ended $LASTEXITCODE $?"; `
-	const show = `$e = @(fsutil.exe file queryextents 'C:\$MFT'); "the list of files is in $($e.Count) pieces"; $e[0..3]; $e[-2..-1]; `
-	wipe := fmt.Sprintf(at, "wipe.exe", os.Getenv("WIPE")) + show
-	sysprep := fmt.Sprintf(at, "sysprep.ps1", "") + `(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState; ` + show
-	driver := fmt.Sprintf(at, "wipe.exe", `high C:\Windows\System32\drivers\vioscsi.sys`) + `$d = 'C:\Windows\System32\drivers\vioscsi.sys'; takeown.exe /f $d; icacls.exe $d /grant '*S-1-5-18:F'; Rename-Item $d vioscsi.old; Move-Item C:\high.sys $d; fsutil.exe file queryfileid $d; (Get-FileHash $d).Hash -eq (Get-FileHash "$d".Replace('.sys', '.old')).Hash; cmd.exe /c rd /s /q C:\high; ` + show
-	cds := []string{dir + "/windows.iso", dir + "/virtio.iso", dir + "/iglu.iso"}
-	port := 30
-	with := func(name string, of *vm, scripts ...string) *vm {
-		port++
-		ip, mac := fmt.Sprintf("10.0.2.%d", port), fmt.Sprintf("52:54:00:00:00:%d", port)
-		v := copies(name, ip, port, of, false)
-		v.boot(mac, cds...)
-		if !v.up(8 * time.Minute) {
-			log.Printf("EXPERIMENT %s: it did not even start before", name)
-			return v
+// starts counts how often Windows starts from the same disk, each time as a new igloo.
+func (i *iglu) starts(name string, of *vm) {
+	times, _ := strconv.Atoi(os.Getenv("STARTS"))
+	deaf := func(is bool) { i.mu.Lock(); i.deaf = is; i.mu.Unlock() }
+	deaf(true)
+	defer deaf(false)
+	good := 0
+	for n := 1; n <= times; n++ {
+		v := copies("start", "10.0.2.40", 40, of, false)
+		boot := func() bool {
+			v.boot("52:54:00:00:00:40", drive("iglu-start-1", v.ip, "11111111-0000-4000-8000-000000000040"))
+			if !v.up(6 * time.Minute) {
+				return false
+			}
+			time.Sleep(100 * time.Second) // it restarts by itself
+			return v.up(3 * time.Minute)
 		}
-		for _, s := range scripts {
-			v.step(30*time.Minute, s)
-		}
-		v.off()
-		owners(v.disk, nil)
-		if name != "wiped" {
-			v.boot(mac, cds...)
-			log.Printf("EXPERIMENT %s: Windows starts: %t", name, v.up(10*time.Minute))
-			_, _ = v.ask("guest-shutdown", map[string]any{"mode": "powerdown"}, 5*time.Second)
-			time.Sleep(20 * time.Second)
+		if boot() {
+			good++
+		} else {
 			_ = v.cmd.Process.Kill()
 			<-v.gone
-			_ = os.Remove(v.disk)
+			log.Printf("START %d of the %s failed; the same disk starts again: %t", n, name, boot())
 		}
-		return v
+		_ = v.cmd.Process.Kill()
+		<-v.gone
+		_ = os.Remove(v.disk)
+		_ = os.RemoveAll(v.tpm)
 	}
-	base.step(5*time.Minute, `mkdir C:\ProgramData\Iglu\state, 'C:\Program Files\Iglu\publish' -Force | Out-Null; Copy-Item ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\unattend.xml') 'C:\Program Files\Iglu\publish\'; Get-ChildItem 'C:\Program Files\Iglu\publish' | ForEach-Object Name; `+show)
-	if os.Getenv("RESERVE") == "off" {
-		base.step(5*time.Minute, `Set-WindowsReservedStorageState -State Disabled; "disabled $?"; Get-WindowsReservedStorageState | Format-List *`)
-	}
-	base.off()
-	wiped := with("wiped", base, wipe)
-	with("driver", wiped, driver)
-	with("before", wiped, sysprep)
-	with("both", wiped, sysprep, wipe)
-	with("after", base, sysprep, wipe)
+	log.Printf("STARTS of the %s: %d of %d", name, good, times)
 }
 
 func igloos(i *iglu, base *vm) bool {
 	ctx := context.Background()
+
+	i.starts("template", base)
 
 	// An igloo from the template.
 	one := copies("one", "10.0.2.21", 21, base, false)
@@ -564,6 +551,7 @@ func igloos(i *iglu, base *vm) bool {
 	three := copies("three", "10.0.2.23", 23, two, true)
 	pieces := left(three.disk, "the-small-one-costs-42", draft, "hush-token-1234", "hush-4711", secure, secure+"1")
 	owners(three.disk, pieces)
+	i.starts("team template", three)
 	i.mu.Lock()
 	i.key = key
 	i.mu.Unlock()
@@ -575,8 +563,12 @@ func igloos(i *iglu, base *vm) bool {
 			three.up(10 * time.Minute)
 			three.step(2*time.Minute, watched)
 		default:
+			three.screen("not enrolled")
+			_ = three.cmd.Process.Kill()
+			<-three.gone
+			three.boot("52:54:00:00:00:23", drive("iglu-bob-1", three.ip, "11111111-0000-4000-8000-000000000003"))
+			log.Printf("the same disk starts again: %t", three.up(10*time.Minute))
 		}
-		three.screen("not enrolled")
 		three.step(time.Minute, state)
 		three.step(time.Minute, logs)
 		return false

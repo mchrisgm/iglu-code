@@ -225,6 +225,13 @@ func (m *System) Generalise(ctx context.Context) error {
 // and an administrator of an igloo made from it could read there what this one held.
 // Zeros take no room on the storage.
 func (*System) Overwrite(ctx context.Context) error {
+	// Windows 11 keeps some gigabytes for its updates, which zeros would not reach.
+	// https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-storage-reserve?view=windows-11
+	if _, err := powershell(ctx, `trap { [Console]::Error.WriteLine("$_"); exit 1 }
+$ErrorActionPreference = 'Stop'
+if ((Get-WindowsReservedStorageState).ReservedStorageState -ne 'Disabled') { Set-WindowsReservedStorageState -State Disabled }`, struct{}{}); err != nil {
+		return cannotClean{"Windows does not give back the space that it keeps for updates. Restart the igloo, so that updates finish, save it and publish again. " + err.Error()}
+	}
 	tmp, err := os.MkdirTemp(agentapi.WindowsState, "free-")
 	if err == nil {
 		err = errors.Join(fill(tmp), os.RemoveAll(tmp))
@@ -239,62 +246,37 @@ func (*System) Overwrite(ctx context.Context) error {
 }
 
 func fill(dir string) error {
-	name := filepath.Join(dir, "zeros")
-	big, err := os.Create(name) //nolint:gosec // G304: in the agent's own folder
+	big, err := os.Create(filepath.Join(dir, "zeros")) //nolint:gosec // G304: in the agent's own folder
 	if err != nil {
 		return err
 	}
+	var size int64
 	for zeros := make([]byte, 4<<20); len(zeros) > 0; {
-		if _, err := big.Write(zeros); err != nil {
+		n, err := big.Write(zeros)
+		size += int64(n)
+		if err != nil {
 			if !errors.Is(err, windows.ERROR_DISK_FULL) {
 				return errors.Join(err, big.Close())
 			}
 			zeros = zeros[:len(zeros)/2]
 		}
 	}
-	if err := errors.Join(big.Sync(), big.Close(), os.Remove(name)); err != nil {
-		return err
-	}
 	// NTFS keeps small files, and the names of all, in its own list of files, and what
-	// it did last in a log. So many small files that the list grows go over both. Not
-	// while the disk is full: the list would grow into many small gaps, and Windows does
-	// not start from a disk where it is in too many pieces.
-	before, err := fileList()
-	if err != nil {
+	// it did last in a log. Many small files go over both. The folder they are in needs
+	// some room.
+	const room = 64 << 20
+	if err := errors.Join(big.Sync(), big.Truncate(max(0, size-room)), big.Close()); err != nil {
 		return err
 	}
 	small := make([]byte, 600)
-	for i, now := 0, before; i < 100_000 || now == before; i++ {
-		if err := os.WriteFile(filepath.Join(dir, strconv.Itoa(i)), small, 0o600); errors.Is(err, windows.ERROR_DISK_FULL) {
-			break // the list has taken what there was
-		} else if err != nil {
+	for i := 0; ; i++ {
+		err := os.WriteFile(filepath.Join(dir, strconv.Itoa(i)), small, 0o600)
+		if errors.Is(err, windows.ERROR_DISK_FULL) {
+			Flush()
+			return nil
+		}
+		if err != nil {
 			return err
 		}
-		if i%1000 == 0 {
-			if now, err = fileList(); err != nil {
-				return err
-			}
-		}
 	}
-	Flush()
-	return nil
-}
-
-// fileList is how long NTFS's list of the files on drive C: is.
-// Source: https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-ntfs_volume_data_buffer
-func fileList() (int64, error) {
-	h, err := windows.CreateFile(windows.StringToUTF16Ptr(`\\.\C:`), windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = windows.CloseHandle(h) }()
-	var v struct {
-		_                  [5]int64
-		_                  [4]uint32
-		MftValidDataLength int64
-		_                  [4]int64
-	}
-	var n uint32
-	err = windows.DeviceIoControl(h, windows.FSCTL_GET_NTFS_VOLUME_DATA, nil, 0, (*byte)(unsafe.Pointer(&v)), uint32(unsafe.Sizeof(v)), &n, nil)
-	return v.MftValidDataLength, err
 }
