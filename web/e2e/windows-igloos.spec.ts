@@ -158,7 +158,7 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   await tabs.getByRole('link', { name: 'Hosting' }).click()
   await page.getByRole('button', { name: 'Host a folder' }).click()
   const host = page.getByRole('dialog', { name: 'Host a site' })
-  await host.getByRole('textbox', { name: 'Name' }).fill(`${name}-charts`)
+  await host.getByRole('textbox', { name: 'Name' }).fill(`${name}-${Date.now().toString(36)}`) // a name is held for a while after its site ends
   await host.getByRole('textbox', { name: 'Folder' }).fill('model\\charts')
   await host.getByRole('button', { name: 'Host it' }).click()
   await expect(host).toBeHidden()
