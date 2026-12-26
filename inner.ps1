@@ -14,7 +14,7 @@ function Full([int]$seconds) {
     $free = (Get-Volume -DriveLetter C).SizeRemaining
     $f = [IO.File]::Create('C:\quick-filler'); $f.SetLength($free - 20MB)
     $n = 20; while ($n -gt 0) { try { $f.SetLength($f.Length + 1MB) } catch { $n = 0 }; $n-- }
-    $small = New-Object byte[] 4096; $g = [IO.File]::Create('C:\quick-filler2'); try { while ($true) { $g.Write($small, 0, 4096); $g.Flush($true) } } catch { }
+    $small = New-Object byte[] 4096; $g = [IO.File]::Create('C:\quick-filler2'); try { while ($true) { $g.Write($small, 0, 4096); $g.Flush() } } catch { }
     "FULL with $((Get-Volume -DriveLetter C).SizeRemaining) bytes free"
     1..5 | ForEach-Object { powershell.exe -NoProfile -Command 'whoami' | Out-Null }
     Start-Sleep $seconds
@@ -32,9 +32,11 @@ function New-Logs([string]$when) {
 $off = @(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { -not $_.IsEnabled -and $_.LogType -in 'Operational', 'Administrative' } | ForEach-Object LogName)
 "$($off.Count) logs are off: $(($off | Select-Object -First 5) -join ', ')"
 $k = 0
-foreach ($round in 1..6) {
+foreach ($round in 1..5) {
+    "--- round $round $(Get-Date -Format HH:mm:ss)"
     New-Logs 'before'
     switch ('VARIANT') {
+        'none' { Full 15 }
         'one' {
             # One log is turned on while the disk is full.
             $log = $off[$k++]
@@ -42,7 +44,7 @@ foreach ($round in 1..6) {
             Full 15
             "ONE $(Receive-Job $job -Wait)"
         }
-        'event' {
+        { $_ -in 'event', 'event2' } {
             # An event for a log that has no file yet.
             $job = Start-Job { while ((Get-Volume -DriveLetter C).SizeRemaining -gt 0) { Start-Sleep -Milliseconds 50 }; "$(1..20 | ForEach-Object { eventcreate.exe /T INFORMATION /ID 1 /L APPLICATION /SO iglu /D ('x' * 4000) 2>&1 })" }
             Full 15

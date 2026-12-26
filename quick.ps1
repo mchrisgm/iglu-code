@@ -2,6 +2,6 @@
 $here = $PWD.Path
 Register-ScheduledTask quick -Force -User SYSTEM -RunLevel Highest -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries) -Action (New-ScheduledTaskAction -Execute cmd.exe -Argument "/c powershell.exe -NoProfile -ExecutionPolicy Bypass -File $here\inner.ps1 > $here\out.txt 2>&1") | Out-Null
 Start-ScheduledTask quick; Start-Sleep 5
-while ((Get-ScheduledTask quick).State -eq 'Running') { Start-Sleep 3 }
-Get-Content out.txt
+$n = 0
+do { $on = (Get-ScheduledTask quick).State -eq 'Running'; $all = @(Get-Content out.txt); if ($all.Count -gt $n) { $all[$n..($all.Count - 1)]; $n = $all.Count }; Start-Sleep 3 } while ($on)
 exit 0
