@@ -13177,7 +13177,7 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
   settings that Proxmox gives a Windows machine. Each went the whole way: Windows Setup with Iglu's answers, the steps of `windows.pkr.hcl`, Microsoft's updates, Sysprep, an igloo with files opened over its desktop, a duplicate of it, a team template, and a colleague's igloo from that.
   Packer itself ran the steps for ONEPACKER. After each template its disk was searched for what the author had typed and deleted.
 - **What it found** is repaired: igloos that could not read their key (#469), copies that could not enrol (#472), questions during the setup of Windows 11 (#473), deleted documents in unused space (#473, #474), first desktops that Windows 11 refused (#475),
-  commands in cleared event logs (#476, #478), and updates that restart Windows twice (#477).
+  commands in cleared event logs (#476, #478, #479), and updates that restart Windows twice (#477).
 - **The processor settings matter.** With settings close to Proxmox's but not the same, Windows Server 2022 froze during most installs on some processors. With Proxmox's own it installed in 4 of 4 and restarted in 16 of 16.
 - **First starts that stop.** 20 of 892 first starts of a clone stayed black after the restart that Windows does by itself: 19 of 748 from a template and 1 of 144 from a team template, also when QEMU itself was started anew for that restart.
   Windows had shown nothing yet, and in some the machine's firmware had not set up its screen. Each of these disks started at the next try. Virtual machines inside virtual machines may be the cause, so nobody knows whether a real node has it.

@@ -1198,7 +1198,7 @@ The specification is [docs/spec-assistants.md](docs/spec-assistants.md), §50 to
 
 What only Linux igloos had, in rows of one pull request each ([#414](https://github.com/mchrisgm/iglu-code/issues/414), D-1010 onward,
 migrations from 00960). Windows is tried for real on Windows Server 2025 in `.github/workflows/windows.yml`. The installer, Sysprep, first
-starts and team templates of Windows Server 2022, Windows Server 2025 and Windows 11 were rehearsed in virtual machines (D-1022), which led to the repairs of #469 and #472 to #478.
+starts and team templates of Windows Server 2022, Windows Server 2025 and Windows 11 were rehearsed in virtual machines (D-1022), which led to the repairs of #469 and #472 to #479.
 
 | Row | What | Spec | State |
 |---|---|---|---|
