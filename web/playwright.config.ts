@@ -51,6 +51,8 @@ export default defineConfig({
     env: { IGLU_MOCK: '1', IGLU_ALLOW_PATH_WORKSPACES: '1', IGLU_DATABASE_URL: database, TRUSTED_PROXY_CIDRS: '127.0.0.1/32,::1/128', REQUIRE_FOUR_EYES: 'false', DATA_ALLOWED_CIDRS: '10.20.0.0/16' },
     url: 'http://localhost:8787/readyz',
     reuseExistingServer: !process.env.CI,
+    // A server that is killed counts for another 15 seconds, and the next one on its database allows each client half as much.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
   },
   projects: chosen.map((p) => ({ ...p, dependencies: p.dependencies?.filter((d) => chosen.some(({ name }) => name === d)) })),
 })
