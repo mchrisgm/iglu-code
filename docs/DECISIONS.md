@@ -12249,9 +12249,8 @@ simulated tool that follows these pages.
   template that starts by UEFI, `gpu-vm` among them, so that their nightly scan found nothing.
 - **Tried for real** (2026-12-23), on Windows Server 2025 in `.github/workflows/windows.yml`: what the template installs, its scan, the
   agent with its user, settings, drives and updates, and an igloo taking its name from a drive like Proxmox's. Desktops were tried with
-  the real `guacd` against an RDP server on Linux. **Not tried**: `packer build`, Windows Setup, Sysprep and a clone's first start on a real
-  Proxmox, for want of a Windows image whose terms are ours to accept
-  ([#415](https://github.com/mchrisgm/iglu-code/issues/415)).
+  the real `guacd` against an RDP server on Linux. Windows Setup, the build's steps, Sysprep and first starts followed two days later, in virtual machines and not on a
+  real Proxmox (D-1022, [#415](https://github.com/mchrisgm/iglu-code/issues/415)).
 - That workflow takes about 11 minutes and is not among the checks a pull request must pass, because it depends on downloads from
   many places. It runs when what it tries changes.
 
@@ -13169,3 +13168,16 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Packer's own `check_registry` waits for it.** After a restart, [`windows-restart`](https://developer.hashicorp.com/packer/docs/provisioners/windows-restart) then looks whether Windows still has parts of an update to install, and goes on once it has none. In the same run the build of
   Windows Server 2025 waited two minutes more, passed the second restart and finished, and igloos started from its template.
 - **Rejected:** a fixed pause, which is too short on a slow node and too long on others.
+
+## D-1022: Windows was rehearsed in virtual machines without Proxmox (§12.18)
+
+- **What ran** (25 and 26 December 2026): Microsoft's evaluation images of Windows Server 2022, Windows Server 2025 and Windows 11 Enterprise, in QEMU and KVM on GitHub's runners, with the firmware, the devices and the exact processor
+  settings that Proxmox gives a Windows machine. Each went the whole way: Windows Setup with Iglu's answers, the steps of `windows.pkr.hcl`, Microsoft's updates, Sysprep, an igloo with files opened over its desktop, a duplicate of it, a team template, and a colleague's igloo from that.
+  Packer itself ran the steps for ONEPACKER. After each template its disk was searched for what the author had typed and deleted.
+- **What it found** is repaired: igloos that could not read their key (#469), copies that could not enrol (#472), questions during the setup of Windows 11 (#473), deleted documents in unused space (#473, #474), first desktops that Windows 11 refused (#475),
+  commands in cleared event logs (#476, #478), and updates that restart Windows twice (#477).
+- **The processor settings matter.** With settings close to Proxmox's but not the same, Windows Server 2022 froze during most installs on some processors. With Proxmox's own it installed in 4 of 4 and restarted in 16 of 16.
+- **First starts that stop.** 17 of 760 first starts of a clone stayed on a black screen after the restart that Windows does by itself, as often from a template as from a team template, and also when QEMU itself was started anew for that restart.
+  Each of these disks started at the next try. Virtual machines inside virtual machines may be the cause, so nobody knows whether a real node has it. Iglu shows an error after 20 minutes, and the owner chooses **Retry**.
+- **What it cannot show** is Proxmox's own part: its builder for Packer, its storages and clones, Finish and Resume, moving an igloo, a graphics card. Installers in other languages and activation with a volume licence have not been tried either ([#415](https://github.com/mchrisgm/iglu-code/issues/415)).
+- **The program for the rehearsal is not in the repository.** It takes one to three hours for each Windows and fails now and then for reasons of its runner, so it cannot be a check. `.github/workflows/windows.yml` runs what fits there.
