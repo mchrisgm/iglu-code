@@ -36,8 +36,8 @@ export class Assistant {
     })}`
   }
 
-  /** What the browser brings back once the person has decided. */
-  answer = (page: Page) => page.waitForRequest((r) => r.url().startsWith(this.back)).then((r) => new URL(r.url()).searchParams)
+  /** What the browser brings back once the person has decided. Waits until it is there: an arrival cuts off the next page.goto. */
+  answer = (page: Page) => page.waitForURL((url) => url.href.startsWith(this.back)).then(() => new URL(page.url()).searchParams)
 
   async finish(answer: URLSearchParams) {
     expect(answer.get('state')).toBe('e2e')
