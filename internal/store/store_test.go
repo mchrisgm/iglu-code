@@ -21,7 +21,7 @@ import (
 
 func openTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool, err := Open(context.Background(), storetest.NewDatabase(t))
+	pool, err := Open(context.Background(), storetest.NewEmptyDatabase(t))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestOnlyQueriesAboutEntraNameMicrosoft(t *testing.T) {
 // Background passes each hold a connection for their lock while they work
 // through others. They must not be able to use up the pool between them.
 func TestPassesThatBeginTogetherDoNotWaitForEachOther(t *testing.T) {
-	dsn := storetest.NewDatabase(t)
+	dsn := storetest.NewEmptyDatabase(t)
 	pool, err := Open(t.Context(), dsn+"&pool_max_conns=4")
 	if err != nil {
 		t.Fatal(err)

@@ -11,7 +11,7 @@ import (
 // on itself.
 func TestThePoolHasRoomForEveryPass(t *testing.T) {
 	t.Parallel()
-	pool, err := Open(t.Context(), storetest.NewDatabase(t))
+	pool, err := Open(t.Context(), storetest.NewEmptyDatabase(t))
 	if err != nil {
 		t.Fatal(err)
 	}

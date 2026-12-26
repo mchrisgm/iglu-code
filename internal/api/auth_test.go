@@ -396,6 +396,24 @@ func TestMeRequiresASession(t *testing.T) {
 	}
 }
 
+// Someone who was signed out asks why. The log has to tell a session that ended
+// from a browser that sent no cookie.
+func TestARequestWhoseSessionHasEndedIsLogged(t *testing.T) {
+	s, _ := authServer(t)
+	logs := captureLogs(t)
+	for sent, cookies := range map[bool][]*http.Cookie{
+		true:  {{Name: sessionCookie, Value: strings.Repeat("A", 43)}}, //nolint:gosec // G124: request cookie
+		false: nil,
+	} {
+		before := len(logs())
+		call(s, http.MethodGet, "/api/me", cookies...)
+		found := slices.ContainsFunc(logs()[before:], func(line map[string]any) bool { return line["event"] == "auth.session_ended" })
+		if found != sent {
+			t.Errorf("with a cookie: %t, logged: %t", sent, found)
+		}
+	}
+}
+
 // What a page asks by itself, with nobody at it, is not use of the session.
 func TestABackgroundRequestIsNotUse(t *testing.T) {
 	s, pool := authServer(t)

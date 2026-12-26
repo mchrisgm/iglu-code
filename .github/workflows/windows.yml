@@ -6,29 +6,41 @@ name: Windows
 # machines (D-1022 in docs/DECISIONS.md).
 on:
   pull_request:
-    paths: &paths
-      - .github/workflows/windows.yml
-      - clients/iglu_data/**
-      - clients/vscode-iglu/**
-      - cmd/iglu-agent/**
-      - cmd/iglu-data/**
-      - deploy/packer/windows/**
-      - internal/agent/**
-      - internal/agentapi/**
-      - internal/release/**
   push:
     branches: [main]
-    paths: *paths
 
 permissions:
   contents: read
 
+# A push to a pull request replaces its run. Every commit on main keeps its own.
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Whether the change reaches what runs on Windows. A `paths` filter would leave
+  # `windows` below without an answer, and a required check without one holds up
+  # the pull request for ever.
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      agent: ${{ steps.diff.outputs.agent }}
+    steps:
+      # Actions are pinned by commit; the comment names the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the merge of a pull request, or a squashed commit on main, and what was there before
+      - id: diff
+        run: |
+          git diff --quiet HEAD^1 HEAD -- .github/workflows/windows.yml clients/iglu_data clients/vscode-iglu \
+            cmd/iglu-agent cmd/iglu-data deploy/packer/windows internal/agent internal/agentapi internal/release ||
+            echo agent=true >> "$GITHUB_OUTPUT"
+
   agent:
+    needs: changed
+    if: needs.changed.outputs.agent == 'true'
     runs-on: windows-latest
     timeout-minutes: 100 # it takes 35, and up to 30 more when apart() cannot move the folders
     steps:
@@ -63,3 +75,12 @@ jobs:
       - name: Take an igloo's name from Proxmox's cloud-init drive
         shell: powershell
         run: ./internal/agent/windowstest/cloudbase.ps1
+
+  # The check to require on `main`: what runs on Windows passed, or is untouched.
+  windows:
+    needs: [changed, agent]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test '${{ needs.changed.result }}' = success && test '${{ needs.agent.result }}' = "${{ needs.changed.outputs.agent == 'true' && 'success' || 'skipped' }}"

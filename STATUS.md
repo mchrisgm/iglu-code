@@ -293,6 +293,7 @@ None.
 - [#445](https://github.com/mchrisgm/iglu-code/pull/445) A group made while all are read no longer ends the server (§5.1).
 - [#466](https://github.com/mchrisgm/iglu-code/pull/466) The test against authentik starts its first sync itself, and the guide says how (§36, §41.2).
 - [#470](https://github.com/mchrisgm/iglu-code/pull/470) Iglu asks Proxmox itself whether a guest runs before it deletes it, and a restore drill in mock mode goes on when its igloo is deleted (§12.6, §15.1, §15.3, §30).
+- [#485](https://github.com/mchrisgm/iglu-code/pull/485) The checks no longer fail for reasons of their own: runs on `main` finish, Go tests copy a ready database, desktop and phone browser tests have a server each, and the Windows check answers on every pull request (§3, §30, D-1023).
 
 ## P0 order of work
 

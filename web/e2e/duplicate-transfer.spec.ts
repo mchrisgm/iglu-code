@@ -135,7 +135,7 @@ test('an owner offers an igloo to someone, who sees what changes and accepts', a
   const [person, recipient] = [people[project], recipients[project]]
   const name = `handover-${project === 'desktop' ? 'desk' : 'phone'}`
   await noIgloos(page, recipient)
-  // One more core than the recipient may have: the tests share the 16 of Developers' pool.
+  // One more core than the recipient may have.
   await onlyIgloo(page, person, name, { cores: 5, repos: [{ provider: 'azure_devops', repo: 'firm/QuantResearch/risk-models' }] })
 
   const dialog = page.getByRole('dialog', { name: `Transfer ${name}` })
@@ -326,7 +326,6 @@ test('an admin exports a whole igloo, imports it for someone else and deletes th
   await page.getByRole('dialog', { name: `Delete the export of ${name}?` }).getByRole('button', { name: 'Delete export' }).click()
   await expect(page.getByRole('status').filter({ hasText: `The export of ${name} is deleted.` })).toBeVisible()
   await expect(item).toHaveCount(0)
-  // Every test shares the team's 16 cores: what stays running here keeps a later one's igloo waiting.
   await noIgloos(page, recipient)
   await noIgloos(page, person)
 })

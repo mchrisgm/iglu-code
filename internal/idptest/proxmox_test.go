@@ -70,7 +70,7 @@ func TestIgluOnProxmox(t *testing.T) {
 	iglu, provider := overTLS(t, "127.0.0.1:0", igluPlain), overTLS(t, authentikAt, authentikPlain)
 	authorities := authoritiesFile(t, provider)
 	newAuthentik(t, iglu.URL+"/auth/callback/oidc")
-	database := storetest.NewDatabase(t)
+	database := storetest.NewEmptyDatabase(t)
 	env := append(environment(t, database, iglu.URL, authorities),
 		"PVE_URL=https://127.0.0.1:8006", "PVE_TOKEN_ID=iglu@pve!iglu", "IGLU_PVE_TOKEN_SECRET="+pve.read(t, "token"), "PVE_CA_BUNDLE="+pve.file("ca.pem"), "PVE_STORAGE=local-zfs",
 		"IGLU_HOSTD_NODES=pve=127.0.0.1", "IGLU_HOSTD_CA="+pve.file("hostd/ca.crt"), "IGLU_HOSTD_CERT="+pve.file("hostd/iglu.crt"), "IGLU_HOSTD_KEY="+pve.file("hostd/iglu.key"),
