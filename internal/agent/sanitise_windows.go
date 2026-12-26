@@ -225,6 +225,18 @@ func (m *System) Generalise(ctx context.Context) error {
 // and an administrator of an igloo made from it could read there what this one held.
 // Zeros take no room on the storage.
 func (*System) Overwrite(ctx context.Context) error {
+	// An event log that is cleared, as Sysprep does, keeps in its file what the first 64 KB
+	// held, such as commands. Only a new file does not. The service has a process of its own,
+	// which ends here because others that need the service do not always let it stop. Windows
+	// starts it again after a minute, if this does not.
+	if _, err := powershell(ctx, `trap { [Console]::Error.WriteLine("$_"); exit 1 }
+$ErrorActionPreference = 'Stop'
+$id = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
+if ($id) { Stop-Process -Force -Id $id; Wait-Process -Id $id -Timeout 30 -ErrorAction SilentlyContinue }
+Remove-Item -Force "$env:SystemRoot\System32\winevt\Logs\*"
+Start-Service EventLog -ErrorAction SilentlyContinue`, struct{}{}); err != nil {
+		return cannotClean{"Windows does not let go of its event logs. Restart the igloo, save it and publish again. " + err.Error()}
+	}
 	// Windows 11 keeps some gigabytes for its updates, which zeros would not reach.
 	// https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-storage-reserve?view=windows-11
 	if _, err := powershell(ctx, `trap { [Console]::Error.WriteLine("$_"); exit 1 }
