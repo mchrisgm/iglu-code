@@ -12,7 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: wipe }
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: wipe, wipe: old, reserve: "on" }
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: wipe, wipe: "", reserve: "on" }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: wipe, wipe: "", reserve: "off" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +33,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           sudo swapoff -a; sudo rm -f /mnt/swapfile
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm genisoimage xvfb xauth imagemagick wimtools libnbd-bin
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm genisoimage xvfb xauth imagemagick wimtools libnbd-bin ntfs-3g
           sudo apt-get install -y -qq --no-install-recommends freerdp3-x11 || sudo apt-get install -y -qq --no-install-recommends freerdp2-x11
           sudo chmod 666 /dev/kvm; sudo aa-teardown || true
           # An igloo's firewall lets it reach Iglu and the resolver alone.
@@ -70,4 +72,4 @@ jobs:
           echo "the image is $IMAGE"
           export RDP=$(command -v xfreerdp3 || command -v xfreerdp)
           Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
-          ONLY=${{ matrix.only }} DRIVERS=${{ matrix.drivers }} /tmp/lab
+          ONLY=${{ matrix.only }} WIPE=${{ matrix.wipe }} RESERVE=${{ matrix.reserve }} DRIVERS=${{ matrix.drivers }} /tmp/lab

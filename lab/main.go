@@ -347,7 +347,7 @@ func build(i *iglu) *vm {
 		return nil
 	}
 	if os.Getenv("ONLY") == "wipe" {
-		reserve(v)
+		wipes(v)
 		os.Exit(0)
 	}
 	v.step(time.Minute, state)
@@ -378,31 +378,49 @@ Register-ScheduledTask lab-watch -Force -User SYSTEM -RunLevel Highest -Trigger 
 	return v
 }
 
-// reserve asks whether the space that Windows 11 holds back keeps deleted files.
-func reserve(v *vm) {
-	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\wipe.exe') 2>&1; "wiped $LASTEXITCODE"; `
-	const show = `fsutil.exe storagereserve query C:; Get-WindowsReservedStorageState -Online | Format-List *; fsutil.exe volume diskfree C:; `
-	const files = `mkdir C:\docs | Out-Null; 1..300 | ForEach-Object { [IO.File]::WriteAllText("C:\docs\$_.txt", 'the-big-one-costs-4711 ' * 200000) }; Write-VolumeCache C; Remove-Item -Recurse -Force C:\docs; `
-	again := func() {
-		v.off()
-		left(v.disk, draft)
-		v.boot("52:54:00:00:00:01", dir+"/windows.iso", dir+"/virtio.iso", dir+"/iglu.iso")
-		v.up(20 * time.Minute)
+// owners asks a reader of NTFS on Linux which file each piece is in, and how many pieces the list of files is in.
+func owners(disk string, pieces [][2]int64) {
+	raw := dir + "/look.raw"
+	sh("qemu-img", "convert", "-f", "qcow2", "-O", "raw", "-S", "4k", disk, raw)
+	script := `L=$(sudo losetup -P -r --show -f ` + raw + `)
+C=/dev/$(lsblk -bnro NAME,SIZE,TYPE $L | awk '$3=="part"' | sort -k2 -n | tail -1 | cut -d' ' -f1)
+FROM=$(( $(cat /sys/class/block/$(basename $C)/start) * 512 ))
+echo "$C from $FROM"
+sudo ntfsinfo -f -m $C | grep -i -E 'cluster|MFT|version|state|flags'
+echo "the list of files is in $(sudo ntfscluster -f -I 0 $C 2>/dev/null | grep -cE '^ +[0-9]+ +[0-9]+ +[0-9]+') pieces"; sudo ntfscluster -f -I 0 $C 2>&1 | head -12; sudo ntfscluster -f -I 0 $C 2>&1 | tail -4
+`
+	for _, r := range pieces[:min(len(pieces), 12)] {
+		script += fmt.Sprintf("echo \"OWNER of %d:\"; sudo ntfscluster -f -c $(( (%d - FROM) / 4096 )) $C 2>&1 | tail -4\n", r[0], r[0])
 	}
-	v.step(time.Minute, `mkdir C:\ProgramData\Iglu\state -Force | Out-Null; manage-bde.exe -status C:; vssadmin.exe list shadowstorage; `+show)
-	v.step(10*time.Minute, files+show)
-	v.step(30*time.Minute, at+show)
-	log.Print("EXPERIMENT as it is now")
-	again()
-	v.step(5*time.Minute, `Set-WindowsReservedStorageState -Online -State Disabled; "disabled $?"; `+show)
-	v.step(30*time.Minute, at+show)
-	log.Print("EXPERIMENT without the reserve")
-	again()
-	v.step(10*time.Minute, files+show)
-	v.step(30*time.Minute, at+show)
-	log.Print("EXPERIMENT without the reserve, new files")
-	again()
-	v.step(5*time.Minute, `defrag.exe C: /L /U /V; "defrag $LASTEXITCODE"; Optimize-Volume -DriveLetter C -ReTrim; "retrim $?"; Get-PhysicalDisk | Format-List BusType, MediaType; Get-Volume C | Format-List *; Set-WindowsReservedStorageState -Online -State Enabled; "enabled $?"; `+show)
+	script += "sudo losetup -d $L\n"
+	out, err := exec.Command("bash", "-c", script).CombinedOutput()
+	log.Printf("LOOKED %v\n%s", err, out)
+	_ = os.Remove(raw)
+}
+
+// wipes overwrites the free space a few times, and looks what is left and whether Windows still starts.
+func wipes(v *vm) {
+	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\wipe.exe') %s 2>&1; "wiped $LASTEXITCODE"; `
+	const show = `fsutil.exe storagereserve query C:; fsutil.exe volume diskfree C:; fsutil.exe fsinfo ntfsinfo C: | Select-String 'Mft|Reserved'; $e = @(fsutil.exe file queryextents 'C:\$MFT'); "the list of files is in $($e.Count) pieces"; $e[0..5]; $e[-3..-1]; @(defrag.exe C: /A /V) -match 'MFT|fragments'; `
+	const files = `mkdir C:\docs | Out-Null; 1..300 | ForEach-Object { [IO.File]::WriteAllText("C:\docs\$_.txt", 'the-big-one-costs-4711 ' * 200000) }; Write-VolumeCache C; Remove-Item -Recurse -Force C:\docs; `
+	v.step(10*time.Minute, `mkdir C:\ProgramData\Iglu\state -Force | Out-Null; `+show)
+	if os.Getenv("RESERVE") == "off" {
+		v.step(5*time.Minute, `Set-WindowsReservedStorageState -Online -State Disabled; "disabled $?"; Get-WindowsReservedStorageState -Online`)
+	}
+	for n := 1; n <= 4; n++ {
+		v.step(10*time.Minute, files)
+		v.step(30*time.Minute, fmt.Sprintf(at, os.Getenv("WIPE"))+show)
+		v.off()
+		pieces := left(v.disk, draft)
+		owners(v.disk, pieces)
+		v.boot("52:54:00:00:00:01", dir+"/windows.iso", dir+"/virtio.iso", dir+"/iglu.iso")
+		starts := v.up(8 * time.Minute)
+		log.Printf("EXPERIMENT %d: %d pieces left, Windows starts: %t", n, len(pieces), starts)
+		if !starts {
+			return
+		}
+
+	}
 	v.off()
 }
 
@@ -490,6 +508,7 @@ func igloos(i *iglu, base *vm) bool {
 	// The template, and a colleague's igloo from it.
 	three := copies("three", "10.0.2.23", 23, two, true)
 	pieces := left(three.disk, "the-small-one-costs-42", draft, "hush-token-1234", "hush-4711", secure, secure+"1")
+	owners(three.disk, pieces)
 	i.mu.Lock()
 	i.key = key
 	i.mu.Unlock()
@@ -508,11 +527,11 @@ func igloos(i *iglu, base *vm) bool {
 		return false
 	}
 	three.step(time.Minute, state)
-	owners := `$from = (Get-Partition -DriveLetter C).Offset; "C: starts at $from"`
+	asked := `$from = (Get-Partition -DriveLetter C).Offset; "C: starts at $from"`
 	for _, r := range pieces[:min(len(pieces), 40)] {
-		owners += fmt.Sprintf(`; "OWNER of %d: $(fsutil volume querycluster C: ([math]::Floor((%d - $from) / 4096)))"`, r[0], r[0])
+		asked += fmt.Sprintf(`; "OWNER of %d: $(fsutil volume querycluster C: ([math]::Floor((%d - $from) / 4096)))"`, r[0], r[0])
 	}
-	three.step(3*time.Minute, owners)
+	three.step(3*time.Minute, asked)
 	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "2"})
 	log.Printf("desktop: %v", err)
 	signIn(three, secure+"2", 2*time.Minute)

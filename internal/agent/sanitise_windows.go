@@ -239,37 +239,62 @@ func (*System) Overwrite(ctx context.Context) error {
 }
 
 func fill(dir string) error {
-	big, err := os.Create(filepath.Join(dir, "zeros")) //nolint:gosec // G304: in the agent's own folder
+	name := filepath.Join(dir, "zeros")
+	big, err := os.Create(name) //nolint:gosec // G304: in the agent's own folder
 	if err != nil {
 		return err
 	}
-	var size int64
 	for zeros := make([]byte, 4<<20); len(zeros) > 0; {
-		n, err := big.Write(zeros)
-		size += int64(n)
-		if err != nil {
+		if _, err := big.Write(zeros); err != nil {
 			if !errors.Is(err, windows.ERROR_DISK_FULL) {
 				return errors.Join(err, big.Close())
 			}
 			zeros = zeros[:len(zeros)/2]
 		}
 	}
+	if err := errors.Join(big.Sync(), big.Close(), os.Remove(name)); err != nil {
+		return err
+	}
 	// NTFS keeps small files, and the names of all, in its own list of files, and what
-	// it did last in a log. Many small files go over both. The folder they are in needs
-	// some room.
-	const room = 64 << 20
-	if err := errors.Join(big.Sync(), big.Truncate(max(0, size-room)), big.Close()); err != nil {
+	// it did last in a log. So many small files that the list grows go over both. Not
+	// while the disk is full: the list would grow into many small gaps, and Windows does
+	// not start from a disk where it is in too many pieces.
+	before, err := fileList()
+	if err != nil {
 		return err
 	}
 	small := make([]byte, 600)
-	for i := 0; ; i++ {
-		err := os.WriteFile(filepath.Join(dir, strconv.Itoa(i)), small, 0o600)
-		if errors.Is(err, windows.ERROR_DISK_FULL) {
-			Flush()
-			return nil
-		}
-		if err != nil {
+	for i, now := 0, before; i < 100_000 || now == before; i++ {
+		if err := os.WriteFile(filepath.Join(dir, strconv.Itoa(i)), small, 0o600); errors.Is(err, windows.ERROR_DISK_FULL) {
+			break // the list has taken what there was
+		} else if err != nil {
 			return err
 		}
+		if i%1000 == 0 {
+			if now, err = fileList(); err != nil {
+				return err
+			}
+		}
 	}
+	Flush()
+	return nil
+}
+
+// fileList is how long NTFS's list of the files on drive C: is.
+// Source: https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-ntfs_volume_data_buffer
+func fileList() (int64, error) {
+	h, err := windows.CreateFile(windows.StringToUTF16Ptr(`\\.\C:`), windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	var v struct {
+		_                  [5]int64
+		_                  [4]uint32
+		MftValidDataLength int64
+		_                  [4]int64
+	}
+	var n uint32
+	err = windows.DeviceIoControl(h, windows.FSCTL_GET_NTFS_VOLUME_DATA, nil, 0, (*byte)(unsafe.Pointer(&v)), uint32(unsafe.Sizeof(v)), &n, nil)
+	return v.MftValidDataLength, err
 }
