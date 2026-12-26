@@ -32,22 +32,22 @@ function New-Logs([string]$when) {
 $off = @(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { -not $_.IsEnabled -and $_.LogType -in 'Operational', 'Administrative' } | ForEach-Object LogName)
 "$($off.Count) logs are off: $(($off | Select-Object -First 5) -join ', ')"
 $k = 0
-foreach ($round in 1..5) {
+foreach ($round in 1..12) {
     "--- round $round $(Get-Date -Format HH:mm:ss)"
     New-Logs 'before'
     switch ('VARIANT') {
-        'none' { Full 15 }
+        'none' { Full 5 }
         'one' {
             # One log is turned on while the disk is full.
             $log = $off[$k++]
             $job = Start-Job -ArgumentList $log { param($log) while ((Get-Volume -DriveLetter C).SizeRemaining -gt 0) { Start-Sleep -Milliseconds 50 }; "$log $(wevtutil.exe sl $log /e:true 2>&1) $LASTEXITCODE $((Get-Volume -DriveLetter C).SizeRemaining)" }
-            Full 15
+            Full 5
             "ONE $(Receive-Job $job -Wait)"
         }
-        { $_ -in 'event', 'event2' } {
+        { $_ -in 'event', 'event2', 'event3' } {
             # An event for a log that has no file yet.
             $job = Start-Job { while ((Get-Volume -DriveLetter C).SizeRemaining -gt 0) { Start-Sleep -Milliseconds 50 }; "$(1..20 | ForEach-Object { eventcreate.exe /T INFORMATION /ID 1 /L APPLICATION /SO iglu /D ('x' * 4000) 2>&1 })" }
-            Full 15
+            Full 5
             "EVENT $((Receive-Job $job -Wait).Substring(0, 80))"
         }
     }

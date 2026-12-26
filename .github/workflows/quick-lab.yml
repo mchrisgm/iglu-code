@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022]
-        variant: [none, event, event2]
+        os: [windows-2022, windows-2025]
+        variant: [event, event2, event3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
