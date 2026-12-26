@@ -102,6 +102,8 @@ rebuild the template each month, after Microsoft's updates come out.
 > them, with their desktops, a duplicate and a team template (D-1022). What Proxmox itself does in a build,
 > **Finish** and **Resume**, installers in other languages, a graphics card and activation with a volume licence have not been tried
 > ([#415](https://github.com/mchrisgm/iglu-code/issues/415)). Try your first template by hand before you give it to people.
+>
+> Windows Server 2022 froze in some of these machines on AMD processors of the Zen 4 and Zen 5 kind, where Windows Server 2025 ran. If yours does, use Windows Server 2025.
 
 ### 4. Allow it in a policy
 

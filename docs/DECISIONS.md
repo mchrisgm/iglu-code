@@ -13175,10 +13175,12 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 
 - **What ran** (25 and 26 December 2026): Microsoft's evaluation images of Windows Server 2022, Windows Server 2025 and Windows 11 Enterprise, in QEMU and KVM on GitHub's runners, with the firmware, the devices and the exact processor
   settings that Proxmox gives a Windows machine. Each went the whole way: Windows Setup with Iglu's answers, the steps of `windows.pkr.hcl`, Microsoft's updates, Sysprep, an igloo with files opened over its desktop, a duplicate of it, a team template, and a colleague's igloo from that.
-  Packer itself ran the steps for ONEPACKER. After each template its disk was searched for what the author had typed and deleted.
+  Packer itself ran the steps of one build for each of the three; in the others a program ran the same commands. After each template its disk was searched for what the author had typed and deleted.
 - **What it found** is repaired: igloos that could not read their key (#469), copies that could not enrol (#472), questions during the setup of Windows 11 (#473), deleted documents in unused space (#473, #474), first desktops that Windows 11 refused (#475),
   commands in cleared event logs (#476, #478, #479), and updates that restart Windows twice (#477).
-- **The processor settings matter.** With settings close to Proxmox's but not the same, Windows Server 2022 froze during most installs on some processors. With Proxmox's own it installed in 4 of 4 and restarted in 16 of 16.
+- **Windows Server 2022 can freeze on newer AMD processors.** With Proxmox's own processor settings it went the whole way on five kinds of Intel and AMD processor. It froze all three times on AMD's EPYC 9V45 (Zen 5), and once on the EPYC 9V74 (Zen 4), with the clock on its lock screen standing still.
+  Windows Server 2025 and Windows 11 ran on both. The cause can be Server 2022 or the virtual machine around it, so a node with such a processor needs a try first. With settings close to Proxmox's but not the same it froze more often.
+  Three other machines, two with Windows 11 and one with Server 2025, stopped in the middle of a build on processors where others like them ran.
 - **First starts that stop.** 20 of 892 first starts of a clone stayed black after the restart that Windows does by itself: 19 of 748 from a template and 1 of 144 from a team template, also when QEMU itself was started anew for that restart.
   Windows had shown nothing yet, and in some the machine's firmware had not set up its screen. Each of these disks started at the next try. Virtual machines inside virtual machines may be the cause, so nobody knows whether a real node has it.
   Iglu shows an error after 20 minutes, and the owner chooses **Retry**.
