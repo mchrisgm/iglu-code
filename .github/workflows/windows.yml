@@ -30,7 +30,7 @@ concurrency:
 jobs:
   agent:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 100 # it takes 35, and up to 30 more when apart() cannot move the folders
     steps:
       # Actions are pinned by commit; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

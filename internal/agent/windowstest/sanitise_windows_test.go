@@ -252,7 +252,7 @@ func apart(t *testing.T) {
 		`C:\Program Files (x86)\Microsoft Visual Studio`, `C:\Program Files (x86)\Windows Kits`, `C:\ProgramData\chocolatey`, `C:\ProgramData\Package Cache`} {
 		to := filepath.Join(aside, strconv.Itoa(n))
 		if err := os.Rename(from, to); err != nil {
-			t.Log(err) // the test only takes longer
+			t.Log(err) // the test only takes longer: in 2 of 18 runs something held all those that have a folder in PATH
 			continue
 		}
 		t.Cleanup(func() { must(t, os.Rename(to, from)) })
