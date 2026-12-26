@@ -147,6 +147,11 @@ func languages(t *testing.T, i *iglu, c *agentapi.Client, settings agentapi.Conf
 	})
 
 	t.Run("kernels", func(t *testing.T) {
+		// A package that did not arrive: R installs the ones that need it all the same.
+		must(t, os.Rename(`C:\ProgramData\Iglu\runtimes\r\4.6.2\library\fastmap`, `C:\iglu-test\fastmap`))
+		if got, err := c.ApplyRuntimes(ctx, req); err != nil || len(got.Kernels) != 4 {
+			t.Errorf("applied again: %+v, %v", got, err)
+		}
 		must(t, os.WriteFile(filepath.Join(work, "py.ipynb"), []byte(notebook("import sys; print('kernel', sys.version_info[:3])")), 0o644))
 		must(t, os.WriteFile(filepath.Join(work, "r.ipynb"), []byte(notebook("cat('kernel', R.version.string)")), 0o644))
 		i.answers(t, c, '8', "papermill --no-progress-bar -k python-3.12.16 py.ipynb py-out.ipynb", "papermill --no-progress-bar -k r-4.6.2 r.ipynb r-out.ipynb")
