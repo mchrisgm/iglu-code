@@ -13161,3 +13161,11 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
   while the igloo had enrolled long before, so the first desktop of its owner failed. Iglu opens no desktop before the igloo has enrolled, so the agent enrols later instead: 10 to 12 minutes after the start there. Windows Server has no such account.
 - **After ten minutes it stops waiting**, so that a Windows that never turns the account off still gets its igloo. Iglu gives a Windows igloo 20 minutes to enrol.
 - **Rejected:** `OOBEComplete` and `OOBEInProgress`, which Windows has for this. The function says no until somebody has signed in to a desktop, and the registry value is 0 from the start.
+
+## D-1021: A Windows template's build waits for the restart that Windows does by itself (§12.7, §12.18)
+
+- **Windows may restart twice after a monthly update.** It answers after the restart that Packer asked for, finishes the update, and restarts once more by itself one to two minutes later. The next step of the build then lost its connection, and Packer gave up
+  ([a run of the build steps without the change](https://github.com/mchrisgm/iglu-code/actions/runs/51945522286)). Windows Server 2022, Windows Server 2025 and Windows 11 all did this with the updates of December 2026.
+- **Packer's own `check_registry` waits for it.** After a restart, [`windows-restart`](https://developer.hashicorp.com/packer/docs/provisioners/windows-restart) then looks whether Windows still has parts of an update to install, and goes on once it has none. In the same run the build of
+  Windows Server 2025 waited two minutes more, passed the second restart and finished, and igloos started from its template.
+- **Rejected:** a fixed pause, which is too short on a slow node and too long on others.
