@@ -406,7 +406,7 @@ func TestIgluWithAuthentikAndOpenBao(t *testing.T) {
 		t.Fatal(err)
 	}
 	idp := newAuthentik(t, iglu.URL+"/auth/callback/oidc")
-	database := storetest.NewDatabase(t)
+	database := storetest.NewEmptyDatabase(t)
 	startIglu(t, append(environment(t, database, iglu.URL, authorities),
 		"IGLU_VAULT_ADDR="+vault.URL, "IGLU_VAULT_CA_FILE="+authorities, "IGLU_VAULT_ROLE_ID="+roleID, "IGLU_VAULT_SECRET_ID_FILE="+secretIDFile))
 	pool, err := pgxpool.New(t.Context(), database)

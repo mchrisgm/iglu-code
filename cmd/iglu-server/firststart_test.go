@@ -142,7 +142,7 @@ func waitFor(t *testing.T, end <-chan started) started {
 
 func TestAnUnusedDatabaseIsSetUpFromTheBrowserOnce(t *testing.T) {
 	ctx := t.Context()
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
 	address, end := begin(t, env)
 	ask := browser(t, address)
 	if status, body := ask("GET", "/api/first-start", ""); status != 200 || !strings.Contains(body, `"code_needed":false`) {
@@ -198,7 +198,7 @@ func TestAnUnusedDatabaseIsSetUpFromTheBrowserOnce(t *testing.T) {
 }
 
 func TestAConfiguredServerNeverServesTheFirstStart(t *testing.T) {
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir(), "IGLU_BASE_URL": "https://iglu.firm.example"}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir(), "IGLU_BASE_URL": "https://iglu.firm.example"}
 	address, end := begin(t, env)
 	if got := waitFor(t, end); address != "" || got.err != nil || got.home || got.getenv("IGLU_ENC_KEYS") != "" {
 		t.Errorf("first start at %q, home %v, %v", address, got.home, got.err)
@@ -228,7 +228,7 @@ func TestAConfiguredServerNeverServesTheFirstStart(t *testing.T) {
 }
 
 func TestTheHomeDemoSetsItselfUp(t *testing.T) {
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
 	address, end := begin(t, env)
 	if got := waitFor(t, end); address != "" || got.err != nil || !got.home || got.getenv("IGLU_BASE_URL") != "http://localhost:8787" {
 		t.Errorf("first start at %q, home %v, %v", address, got.home, got.err)
@@ -348,7 +348,7 @@ func TestAHomeAndACompanyDoNotMix(t *testing.T) {
 // the policy changed.
 func TestTheHomePolicyFollowsTheCatalogues(t *testing.T) {
 	ctx := t.Context()
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
 	_, end := begin(t, env)
 	if got := waitFor(t, end); got.err != nil {
 		t.Fatal(got.err)
@@ -379,7 +379,7 @@ func TestTheHomePolicyFollowsTheCatalogues(t *testing.T) {
 // the assistant, and may have to start again before that (home spec §56).
 func TestATemplateMayBeThereBeforeTheFirstStart(t *testing.T) {
 	ctx := t.Context()
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
 	pool, err := store.Open(ctx, env["IGLU_DATABASE_URL"])
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +418,7 @@ func TestATemplateMayBeThereBeforeTheFirstStart(t *testing.T) {
 // The owner hears of a daily backup that fails, once.
 func TestAFailingBackupIsTold(t *testing.T) {
 	ctx := t.Context()
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home", "IGLU_ENC_KEYS": mockKeys()}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home", "IGLU_ENC_KEYS": mockKeys()}
 	_, end := begin(t, env)
 	if got := waitFor(t, end); got.err != nil {
 		t.Fatal(got.err)
@@ -455,7 +455,7 @@ func TestAFailingBackupIsTold(t *testing.T) {
 
 func TestAnotherProxmoxServerIsUsedFromTheNextStart(t *testing.T) {
 	ctx := t.Context()
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home"}
 	_, end := begin(t, env)
 	if got := waitFor(t, end); got.err != nil || got.getenv("IGLU_PVE_TOKEN_SECRET") != "" {
 		t.Fatal(got.err)

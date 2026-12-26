@@ -127,7 +127,7 @@ endif
 test: test-go test-web ## Every test
 
 test-go: web-build ## Go tests with the race detector (which needs cgo) against real Postgres
-	CGO_ENABLED=1 go test -race -timeout 30m ./... # internal/api takes 7 to 20 of them on a CI machine
+	CGO_ENABLED=1 go test -race -timeout 30m ./... # internal/api may take longer than the 10 that Go allows by itself
 
 # The Jupyter packages that templates have, for the tests of what iglu-agent adds to JupyterLab.
 JUPYTER_TEST := bin/jupyter-test

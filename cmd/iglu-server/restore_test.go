@@ -104,7 +104,7 @@ func schemas(t *testing.T, pool *pgxpool.Pool) (n int) {
 
 func TestAHomeComesBackFromItsBackup(t *testing.T) {
 	ctx := t.Context()
-	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir(), "METRICS_TOKEN": oldToken}
+	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir(), "METRICS_TOKEN": oldToken}
 	address, end := begin(t, old)
 	if status, body := browser(t, address)("POST", "/api/first-start/finish", `{"home":true,"time_zone":"Europe/London","name":"Robin","passcode":"246810"}`); status != 200 {
 		t.Fatalf("finish = %d %s", status, body)
@@ -125,7 +125,7 @@ SELECT id, '{}', '\x01', now() + interval '1 year', 'laptop', '', '', now(), now
 	}
 	file, _ := backedUp(t, old)
 
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
 	address, end = begin(t, env)
 	pool := opened(t, env["IGLU_DATABASE_URL"])
 	keysFile := filepath.Join(env["IGLU_DATA_DIR"], "enc-keys")
@@ -185,7 +185,7 @@ SELECT id, '{}', '\x01', now() + interval '1 year', 'laptop', '', '', now(), now
 
 // The keys of the server fit its database, whatever goes wrong.
 func TestARestoreThatFailsAtTheEndLeavesTheKeys(t *testing.T) {
-	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
 	address, end := begin(t, old)
 	if status, body := browser(t, address)("POST", "/api/first-start/finish", `{"home":true,"time_zone":"Europe/London","name":"Robin","passcode":"246810"}`); status != 200 {
 		t.Fatalf("finish = %d %s", status, body)
@@ -195,7 +195,7 @@ func TestARestoreThatFailsAtTheEndLeavesTheKeys(t *testing.T) {
 	}
 	file, _ := backedUp(t, old)
 
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
 	address, _ = begin(t, env)
 	before, err := home.Keys(from(env), false)
 	if err != nil {
@@ -222,7 +222,7 @@ CREATE EVENT TRIGGER no ON ddl_command_start WHEN TAG IN ('ALTER SCHEMA') EXECUT
 // What the environment of the new server says is about the new server.
 func TestTheNewServersEnvironmentStandsBeforeABackup(t *testing.T) {
 	ctx := t.Context()
-	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home", "IGLU_ENC_KEYS": mockKeys()}
+	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_MOCK": "1", "IGLU_DEMO": "home", "IGLU_ENC_KEYS": mockKeys()}
 	_, end := begin(t, old)
 	if got := waitFor(t, end); got.err != nil {
 		t.Fatal(got.err)
@@ -243,7 +243,7 @@ func TestTheNewServersEnvironmentStandsBeforeABackup(t *testing.T) {
 		_, err = f.restore(ctx, b, "http://192.168.1.21:8787", audit.Event{Action: "first_start.restore", Outcome: audit.Success})
 		return pool, err
 	}
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_ENC_KEYS": mockKeys(), "PVE_URL": "https://10.0.0.5:8006"}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_MOCK": "1", "IGLU_ENC_KEYS": mockKeys(), "PVE_URL": "https://10.0.0.5:8006"}
 	pool, err := restore(env)
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestTheNewServersEnvironmentStandsBeforeABackup(t *testing.T) {
 	}
 
 	other := maps.Clone(env)
-	other["IGLU_DATABASE_URL"], other["IGLU_ENC_KEYS"] = storetest.NewDatabase(t), testKeys
+	other["IGLU_DATABASE_URL"], other["IGLU_ENC_KEYS"] = storetest.NewEmptyDatabase(t), testKeys
 	if _, err := restore(other); err == nil || !strings.Contains(err.Error(), "IGLU_ENC_KEYS") {
 		t.Errorf("with other keys in the environment: %v", err)
 	}
@@ -266,7 +266,7 @@ func TestTheNewServersEnvironmentStandsBeforeABackup(t *testing.T) {
 // A company that its environment configured is configured by its backup.
 func TestACompanyComesBackFromItsBackup(t *testing.T) {
 	ctx := t.Context()
-	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example",
+	old := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example",
 		"IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_ENTRA_CLIENT_SECRET": "s3cret", "AUDIT_LOG_FILE": "/var/log/iglu/audit.log"}
 	before := opened(t, old["IGLU_DATABASE_URL"])
 	if err := store.Prepare(ctx, before); err != nil {
@@ -279,7 +279,7 @@ func TestACompanyComesBackFromItsBackup(t *testing.T) {
 	if m.Home || m.Of != old["IGLU_BASE_URL"] {
 		t.Errorf("the backup says home %v, of %q", m.Home, m.Of)
 	}
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_DATA_DIR": t.TempDir()}
 	address, end := begin(t, env)
 	if status, out := sent(t, address, passphrase, true, file); status != 200 || out["address"] != old["IGLU_BASE_URL"] {
 		t.Fatalf("the restore = %d %v", status, out)
@@ -312,7 +312,7 @@ func sums(ctx context.Context, t *testing.T, pool *pgxpool.Pool, of []backup.Tab
 func comesBackWhole(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := t.Context()
-	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewDatabase(t), "IGLU_MOCK": "1", "IGLU_ENC_KEYS": testKeys}
+	env := map[string]string{"IGLU_DATABASE_URL": storetest.NewEmptyDatabase(t), "IGLU_MOCK": "1", "IGLU_ENC_KEYS": testKeys}
 	keys, _ := keyring.Parse(testKeys)
 	var file bytes.Buffer
 	svc := home.New(pool, keys)
