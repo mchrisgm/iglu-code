@@ -225,24 +225,15 @@ func (m *System) Generalise(ctx context.Context) error {
 // and an administrator of an igloo made from it could read there what this one held.
 // Zeros take no room on the storage.
 func (*System) Overwrite(ctx context.Context) error {
-	// An event log that is cleared, as Sysprep does, keeps in its file what the first 64 KB
-	// held, such as commands. Only a new file does not. The service has a process of its own,
-	// which ends here because others that need the service do not always let it stop. Windows
-	// starts it again after a minute, if this does not.
-	if _, err := powershell(ctx, `trap { [Console]::Error.WriteLine("$_"); exit 1 }
-$ErrorActionPreference = 'Stop'
-$id = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
-if ($id) { Stop-Process -Force -Id $id; Wait-Process -Id $id -Timeout 30 -ErrorAction SilentlyContinue }
-Remove-Item -Force "$env:SystemRoot\System32\winevt\Logs\*"
-Start-Service EventLog -ErrorAction SilentlyContinue`, struct{}{}); err != nil {
-		return cannotClean{"Windows does not let go of its event logs. Restart the igloo, save it and publish again. " + err.Error()}
-	}
 	// Windows 11 keeps some gigabytes for its updates, which zeros would not reach.
 	// https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-storage-reserve?view=windows-11
 	if _, err := powershell(ctx, `trap { [Console]::Error.WriteLine("$_"); exit 1 }
 $ErrorActionPreference = 'Stop'
 if ((Get-WindowsReservedStorageState).ReservedStorageState -ne 'Disabled') { Set-WindowsReservedStorageState -State Disabled }`, struct{}{}); err != nil {
 		return cannotClean{"Windows does not give back the space that it keeps for updates. Restart the igloo, so that updates finish, save it and publish again. " + err.Error()}
+	}
+	if err := newEventLogs(ctx); err != nil {
+		return err
 	}
 	tmp, err := os.MkdirTemp(agentapi.WindowsState, "free-")
 	if err == nil {
@@ -251,8 +242,29 @@ if ((Get-WindowsReservedStorageState).ReservedStorageState -ne 'Disabled') { Set
 	if err != nil {
 		return fmt.Errorf("the free space: %w", err)
 	}
+	// Again, because a log that found the disk full makes Sysprep fail even now. The service
+	// cannot stay off until here: Windows Server 2022 would not start it before a restart.
+	if err := newEventLogs(ctx); err != nil {
+		return err
+	}
 	if _, err := powershell(ctx, `Optimize-Volume -DriveLetter C -ReTrim`, struct{}{}); err != nil {
 		slog.Warn("the storage keeps the free space", "error", err.Error())
+	}
+	return nil
+}
+
+// newEventLogs gives Windows' event logs new files. One that is cleared, as Sysprep does,
+// keeps in its file what the first 64 KB held, such as commands. The service has a process
+// of its own, which ends here because others that need the service do not always let it
+// stop. At times it does not start at the first try.
+func newEventLogs(ctx context.Context) error {
+	if _, err := powershell(ctx, `trap { [Console]::Error.WriteLine("$_"); exit 1 }
+$ErrorActionPreference = 'Stop'
+$id = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
+if ($id) { Stop-Process -Force -Id $id; Wait-Process -Id $id -Timeout 30 -ErrorAction SilentlyContinue }
+Remove-Item -Force "$env:SystemRoot\System32\winevt\Logs\*"
+foreach ($try in 1..12) { try { Start-Service EventLog; break } catch { if ($try -eq 12) { throw }; Start-Sleep 5 } }`, struct{}{}); err != nil {
+		return cannotClean{"Windows does not give its event logs new files. Restart the igloo, save it and publish again. " + err.Error()}
 	}
 	return nil
 }
