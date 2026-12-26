@@ -21,27 +21,19 @@ function Full([int]$seconds) {
     $f.Close(); try { $g.Close() } catch { }; Remove-Item C:\quick-filler, C:\quick-filler2 -Force
     "again $((Get-Volume -DriveLetter C).SizeRemaining) bytes free"
 }
-"$(whoami) $((Get-CimInstance Win32_OperatingSystem).Version) variant VARIANT"
-function Up([string]$when) {
-    foreach ($wait in 0, 5, 15, 30, 60) {
-        Start-Sleep $wait
-        $why = ''; try { Start-Service EventLog -ErrorAction Stop } catch { $why = "$_ / $($_.Exception.InnerException.Message) / $($_.Exception.InnerException.InnerException.Message)" }
-        $s = Get-CimInstance Win32_Service -Filter "Name = 'EventLog'"
-        "START $when after $wait s: $($s.State) $($s.StartMode) exit $($s.ExitCode)/$($s.ServiceSpecificExitCode), process $($s.ProcessId), $((Get-ChildItem $logs).Count) files $why"
-        if ($s.State -eq 'Running') { break }
-    }
+"$(whoami) $((Get-CimInstance Win32_OperatingSystem).Version)"
+function New-Logs([string]$when) {
+    $t = Get-Date
+    $said = powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\newlogs.ps1" 2>&1 | Out-String
+    $s = Get-CimInstance Win32_Service -Filter "Name = 'EventLog'"
+    "NEW $when exit $LASTEXITCODE in $([int]((Get-Date) - $t).TotalSeconds) s: $($s.State) $($s.ExitCode) $($said.Trim())"
 }
-function Off { Set-Service EventLog -StartupType Disabled }
-function On { Set-Service EventLog -StartupType Automatic }
-switch ('VARIANT') {
-    'off-5s' { Off; FreshLogs; Start-Sleep 5; On; Up 'off for 5 s' }
-    'off-full' { Off; FreshLogs; Full 60; On; Up 'off while full' }
-    'off-90s' { Off; FreshLogs; Start-Sleep 90; On; Up 'off for 90 s' }
-    'kill-5s' { FreshLogs; Start-Sleep 5; Up '5 s after its end' }
-    'twice' { FreshLogs; Up 'at once'; Full 60; Cleanup 'after the full disk'; FreshLogs; Up 'at once, again' }
-    'twice-keep' { FreshLogs; Up 'at once'; Full 60; Cleanup 'after the full disk'; $id = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId; Stop-Process -Force -Id $id; Wait-Process -Id $id -Timeout 30 -ErrorAction SilentlyContinue; Up 'again, with its files' }
+foreach ($round in 1..8) {
+    "--- round $round"
+    New-Logs 'before'
+    Full (10 * $round)
+    Cleanup 'after the full disk'
+    New-Logs 'after'
+    Cleanup 'IN THE END'
 }
-Cleanup 'at the end'
 "sessions: $((logman.exe query -ets | Select-String EventLog) -join '; ')"
-Get-ChildItem "$env:SystemRoot\System32\LogFiles\WMI\RtBackup" -ErrorAction SilentlyContinue | ForEach-Object { "RtBackup $($_.Name) $($_.Length)" }
-Get-WinEvent -LogName System -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { "works: $($_.Id) $($_.ProviderName)" }
