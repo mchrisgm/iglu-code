@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, gate: registry }
-          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, gate: api }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false }
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +35,12 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm genisoimage xvfb xauth imagemagick wimtools libnbd-bin
           sudo apt-get install -y -qq --no-install-recommends freerdp3-x11 || sudo apt-get install -y -qq --no-install-recommends freerdp2-x11
           sudo chmod 666 /dev/kvm; sudo aa-teardown || true
+          # An igloo's firewall lets it reach Iglu and the resolver alone.
+          sudo groupadd igloos; sudo install -g igloos -m 2755 "$(command -v qemu-system-x86_64)" /usr/bin/qemu-igloo
+          sudo install -g igloos -m 2755 "$(command -v curl)" /usr/local/bin/curl-igloo
+          curl-igloo -sS -m 10 -o /dev/null -w '%{http_code}\n' https://example.com
+          sudo iptables -I OUTPUT ! -o lo -m owner --gid-owner igloos -j DROP
+          if curl-igloo -sS -m 10 -o /dev/null https://example.com; then exit 1; fi
           sudo mkdir -p /mnt/lab; sudo chown "$USER" /mnt/lab
           ls /usr/share/OVMF; command -v xfreerdp3 xfreerdp nbdcopy swtpm; df -h
       - if: matrix.once
@@ -44,7 +50,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p bin/clients
-          GOOS=windows go build -trimpath -ldflags "-X github.com/mchrisgm/iglu-code/internal/agent.gate=${{ matrix.gate }}" -o bin/ ./cmd/iglu-agent ./cmd/iglu-data
+          GOOS=windows go build -trimpath -o bin/ ./cmd/iglu-agent ./cmd/iglu-data
           npm --prefix clients/vscode-iglu ci
           npm --prefix clients/vscode-iglu run package
           cp clients/vscode-iglu/iglu.vsix bin/clients/iglu.vsix

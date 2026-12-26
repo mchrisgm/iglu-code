@@ -78,11 +78,24 @@ func (v *vm) boot(mac string, cds ...string) {
 	for i, cd := range cds {
 		args = append(args, "-drive", fmt.Sprintf("file=%s,if=none,id=cd%d,media=cdrom,readonly=on", cd, i), "-device", fmt.Sprintf("ide-cd,drive=cd%d,bus=ide.%d,bootindex=%d", i, i, i+2))
 	}
-	v.cmd = exec.Command("qemu-system-x86_64", args...)
+	qemu := "qemu-system-x86_64"
+	if v.name != "build" {
+		qemu = "qemu-igloo" // the same program in a group whose traffic is dropped, as an igloo's firewall does
+	}
+	v.cmd = exec.Command(qemu, args...)
 	v.cmd.Stdout, v.cmd.Stderr = os.Stdout, os.Stderr
 	must(v.cmd.Start())
 	v.gone = make(chan struct{})
 	go func(c *exec.Cmd, gone chan struct{}) { log.Printf("%s ended: %v", v.name, c.Wait()); close(gone) }(v.cmd, v.gone)
+}
+
+// internet lets the igloos out, or shuts them in again.
+func internet(open bool) {
+	how := "-I"
+	if open {
+		how = "-D"
+	}
+	sh("sudo", "iptables", how, "OUTPUT", "!", "-o", "lo", "-m", "owner", "--gid-owner", "igloos", "-j", "DROP")
 }
 
 func (v *vm) monitor(cmds ...string) {

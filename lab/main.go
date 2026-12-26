@@ -396,6 +396,7 @@ func igloos(i *iglu, base *vm) bool {
 		return false
 	}
 	first := signIn(one, secure+"1", 3*time.Minute)
+	one.step(time.Minute, `Resolve-DnsName example.com -Type A | Select-Object -First 1 | ForEach-Object IPAddress; (Test-NetConnection example.com -Port 443 -WarningAction SilentlyContinue).TcpTestSucceeded; (Get-NetConnectionProfile).IPv4Connectivity`)
 	one.screen("signed in")
 	one.step(time.Minute, state)
 	one.step(2*time.Minute, watched)
@@ -406,7 +407,9 @@ func igloos(i *iglu, base *vm) bool {
 	}
 	_, err = c.SetDesktop(ctx, agentapi.Desktop{Password: secure + "1"}) // had it started again
 	log.Printf("desktop again: %v", err)
+	internet(true) // an igloo gets packages from Iglu's proxy, which isn't here
 	i.job(c, `whoami /user; python -m pip install --user cowsay 2>&1 | Select-Object -Last 2; $t = "$env:LOCALAPPDATA\Programs\quote"; mkdir $t | Out-Null; Set-Content $t\quote.cmd '@echo quoted'; setx PATH "$t"; setx QUOTES_KEY hush-4711`)
+	internet(false)
 	i.job(c, `Set-Content kept.txt kept; Set-Content $HOME\Documents\small.txt 'the-small-one-costs-42'; Set-Content $HOME\Documents\drafts.txt ('the-big-one-costs-4711 ' * 200000); 1..60 | ForEach-Object { [IO.File]::WriteAllText("$HOME\Documents\more-$_.txt", 'the-big-one-costs-4711 ' * 200000) }; mkdir $env:APPDATA\Quotes | Out-Null; Set-Content $env:APPDATA\Quotes\token.txt 'hush-token-1234'; `+
 		`git init -q app; cd app; git config user.name A; git config user.email a@firm.example; Set-Content a.txt a; git add .; git commit -q -m first; git remote add origin https://git.firm.example/x.git; git log --oneline; Add-AppxPackage -Register -DisableDevelopmentMode (Get-ChildItem 'C:\Windows\SystemApps\*\AppxManifest.xml' | Select-Object -First 1); (Get-AppxPackage | Measure-Object).Count`)
 	one.step(2*time.Minute, `Get-AppxPackage -AllUsers | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework } | ForEach-Object Name; Write-VolumeCache C`)
