@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -81,14 +82,16 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 
 		must(t, os.Remove(`C:\Program Files\Iglu\publish\sysprep.ps1`)) // read-only, from the CD
 		must(t, os.WriteFile(`C:\Program Files\Iglu\publish\sysprep.ps1`, []byte(`if (Get-LocalUser iglu -ErrorAction SilentlyContinue) { throw 'the user is still there' }
-# Sysprep's own step for the event logs, which fails for good if one of them met a full disk.
+# Sysprep's own step for the event logs, which can fail if one of them met a full disk.
 Add-Type -Namespace Iglu -Name Logs -MemberDefinition '[DllImport("wevtapi.dll")] public static extern uint EvtIntSysprepCleanup();'
 $is = [Iglu.Logs]::EvtIntSysprepCleanup(); if ($is) { throw "Sysprep cannot clear the event logs: $is" }
-Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
+$log = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
+Set-Content C:\iglu-test\sysprep.txt (Get-Process -Id $log).StartTime.ToUniversalTime().ToString('o')`), 0o600))
 		filler(t, 3<<30)
 		apart(t)
 		restarted(t, session, old)
 		began := time.Now()
+		full := lastFull(t, `C:\iglu-test\sysprep.txt`)
 		got, err := c.Sanitise(ctx, req)
 		t.Logf("it took %s: %+v", time.Since(began).Round(time.Second), got.Items)
 		must(t, err)
@@ -97,8 +100,10 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		} else {
 			t.Logf("the list of parts has %d bytes", len(got.Contents.SBOM))
 		}
-		if _, err := os.Stat(`C:\iglu-test\sysprep.txt`); err != nil {
+		if raw, err := os.ReadFile(`C:\iglu-test\sysprep.txt`); err != nil {
 			t.Error("Sysprep did not run")
+		} else if started, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(raw))); err != nil || !started.After(full()) {
+			t.Errorf("Sysprep met event logs from %s, and the disk was full until %s: %v", started, full(), err)
 		}
 
 		if _, err := os.Stat(agentapi.WindowsHome); !errors.Is(err, fs.ErrNotExist) {
@@ -207,6 +212,32 @@ func filler(t *testing.T, leave uint64) {
 		f, err := os.Create(`C:\iglu-test\filler`)
 		must(t, err)
 		must(t, errors.Join(f.Truncate(int64(free-leave)), f.Close()))
+	}
+}
+
+// lastFull notes when the disk is full, until there is a file named by. A log that was open
+// then makes Sysprep fail, but only in some of the rounds.
+func lastFull(t *testing.T, by string) func() time.Time {
+	t.Helper()
+	at, err := windows.UTF16PtrFromString(`C:\`)
+	must(t, err)
+	var last atomic.Pointer[time.Time]
+	go func() {
+		for ; t.Context().Err() == nil; time.Sleep(20 * time.Millisecond) {
+			var free uint64
+			if _, err := os.Stat(by); err == nil {
+				return
+			}
+			if now := time.Now(); windows.GetDiskFreeSpaceEx(at, &free, nil, nil) == nil && free < 1<<20 {
+				last.Store(&now)
+			}
+		}
+	}()
+	return func() time.Time {
+		if last.Load() == nil {
+			t.Fatal("the disk was never full")
+		}
+		return *last.Load()
 	}
 }
 
