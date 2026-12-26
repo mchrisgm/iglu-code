@@ -10,13 +10,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
-	"golang.org/x/sys/windows/svc/eventlog"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -83,17 +82,17 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 
 		must(t, os.Remove(`C:\Program Files\Iglu\publish\sysprep.ps1`)) // read-only, from the CD
 		must(t, os.WriteFile(`C:\Program Files\Iglu\publish\sysprep.ps1`, []byte(`if (Get-LocalUser iglu -ErrorAction SilentlyContinue) { throw 'the user is still there' }
-# Sysprep's own step for the event logs, which fails for good if one of them met a full disk.
+# Sysprep's own step for the event logs, which can fail if one of them met a full disk.
 Add-Type -Namespace Iglu -Name Logs -MemberDefinition '[DllImport("wevtapi.dll")] public static extern uint EvtIntSysprepCleanup();'
 $is = [Iglu.Logs]::EvtIntSysprepCleanup(); if ($is) { throw "Sysprep cannot clear the event logs: $is" }
-Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
+$log = (Get-CimInstance Win32_Service -Filter "Name = 'EventLog'").ProcessId
+Set-Content C:\iglu-test\sysprep.txt (Get-Process -Id $log).StartTime.ToUniversalTime().ToString('o')`), 0o600))
 		filler(t, 3<<30)
 		apart(t)
 		restarted(t, session, old)
 		began := time.Now()
-		quiet := talking(t)
+		full := lastFull(t, `C:\iglu-test\sysprep.txt`)
 		got, err := c.Sanitise(ctx, req)
-		quiet()
 		t.Logf("it took %s: %+v", time.Since(began).Round(time.Second), got.Items)
 		must(t, err)
 		if got.Contents == nil || len(got.Contents.Programs) < 5 || len(got.Contents.Pip) == 0 {
@@ -101,8 +100,10 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		} else {
 			t.Logf("the list of parts has %d bytes", len(got.Contents.SBOM))
 		}
-		if _, err := os.Stat(`C:\iglu-test\sysprep.txt`); err != nil {
+		if raw, err := os.ReadFile(`C:\iglu-test\sysprep.txt`); err != nil {
 			t.Error("Sysprep did not run")
+		} else if started, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(raw))); err != nil || !started.After(full()) {
+			t.Errorf("Sysprep met event logs from %s, and the disk was full until %s: %v", started, full(), err)
 		}
 
 		if _, err := os.Stat(agentapi.WindowsHome); !errors.Is(err, fs.ErrNotExist) {
@@ -214,40 +215,29 @@ func filler(t *testing.T, leave uint64) {
 	}
 }
 
-// talking has Windows write events while the disk is full. Without it a log meets the
-// full disk only now and then.
-func talking(t *testing.T) (quiet func()) {
+// lastFull notes when the disk is full, until there is a file named by. A log that was open
+// then makes Sysprep fail, but only in some of the rounds.
+func lastFull(t *testing.T, by string) func() time.Time {
 	t.Helper()
 	at, err := windows.UTF16PtrFromString(`C:\`)
 	must(t, err)
-	end, events := make(chan struct{}), 0
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		for {
-			select {
-			case <-end:
-				return
-			case <-time.After(5 * time.Millisecond):
-			}
+	var last atomic.Pointer[time.Time]
+	go func() {
+		for ; t.Context().Err() == nil; time.Sleep(20 * time.Millisecond) {
 			var free uint64
-			if err := windows.GetDiskFreeSpaceEx(at, &free, nil, nil); err != nil || free > 50<<20 {
-				continue
+			if _, err := os.Stat(by); err == nil {
+				return
 			}
-			if l, err := eventlog.Open("iglu-test"); err == nil { // it is not there while its service starts
-				if l.Info(1, strings.Repeat("x", 4000)) == nil {
-					events++
-				}
-				_ = l.Close()
+			if now := time.Now(); windows.GetDiskFreeSpaceEx(at, &free, nil, nil) == nil && free < 1<<20 {
+				last.Store(&now)
 			}
 		}
-	})
-	return func() {
-		close(end)
-		wg.Wait()
-		if events == 0 {
-			t.Error("Windows wrote no event while the disk was full")
+	}()
+	return func() time.Time {
+		if last.Load() == nil {
+			t.Fatal("the disk was never full")
 		}
-		t.Logf("%d events while the disk was full", events)
+		return *last.Load()
 	}
 }
 
