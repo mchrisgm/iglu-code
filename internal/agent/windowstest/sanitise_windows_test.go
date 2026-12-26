@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,6 +31,7 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 		note   = "the price of the small one is 42."
 		tool   = agentapi.WindowsHome + `\AppData\Local\Programs\quote\quote.cmd`
 		token  = agentapi.WindowsHome + `\AppData\Roaming\Quotes\token.txt`
+		said   = "a command for the event log"
 	)
 	long := filepath.Join(work, strings.Repeat(`a long name for a folder\`, 12), "deep.txt")
 	aside := `C:\iglu-test\aside`
@@ -51,6 +53,7 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 			`(echo kept) > "` + work + `\kept.txt" & icacls "` + work + `\kept.txt" /inheritance:r /grant iglu:F`,
 			`mklink /J "` + work + `\aside" "` + aside + `"`,
 			`schtasks /create /tn quotes /sc daily /tr notepad.exe /f`,
+			`powershell.exe -NoProfile -Command "'` + said + `'.Length"`,
 		} {
 			t.Log(inSession(t, session, line))
 		}
@@ -69,6 +72,11 @@ func teamTemplate(t *testing.T, i *iglu, c *agentapi.Client, session uint32) {
 		}
 		if !bytes.Contains(onDisk(t, journal(t, files)), utf16le("the small one.txt")) {
 			t.Fatal("the small file is not in the journal")
+		}
+
+		run(t, "wevtutil.exe", "cl", "Windows PowerShell") // which leaves the text of the events
+		if !slices.Contains(eventLogs(t, said), "Windows PowerShell.evtx") {
+			t.Fatal("the command is not in the event log")
 		}
 
 		must(t, os.Remove(`C:\Program Files\Iglu\publish\sysprep.ps1`)) // read-only, from the CD
@@ -108,6 +116,9 @@ Set-Content C:\iglu-test\sysprep.txt ran`), 0o600))
 		}
 		if raw := onDisk(t, was); bytes.Contains(raw, []byte(draft)) {
 			t.Error("the disk still has the draft")
+		}
+		if still := eventLogs(t, said); still != nil {
+			t.Errorf("the command is still in %q", still)
 		}
 		files = onDisk(t, places(t, `C:\$MFT`))
 		for name, raw := range map[string][]byte{"list of files": files, "journal": onDisk(t, journal(t, files))} {
@@ -212,6 +223,24 @@ func apart(t *testing.T) {
 		}
 		t.Cleanup(func() { must(t, os.Rename(to, from)) })
 	}
+}
+
+// eventLogs are the files of Windows' event logs that hold the text.
+func eventLogs(t *testing.T, text string) (found []string) {
+	t.Helper()
+	files, err := filepath.Glob(`C:\Windows\System32\winevt\Logs\*`)
+	must(t, err)
+	if len(files) == 0 {
+		t.Fatal("Windows has no event logs")
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		must(t, err)
+		if bytes.Contains(raw, utf16le(text)) {
+			found = append(found, filepath.Base(f))
+		}
+	}
+	return found
 }
 
 // journal is where NTFS keeps what it did last. The third record of its list of files
