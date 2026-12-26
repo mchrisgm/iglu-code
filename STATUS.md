@@ -6,8 +6,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it. Sections 34 to 43 
 [docs/spec-home.md](docs/spec-home.md), and 50 to 55 in
 [docs/spec-assistants.md](docs/spec-assistants.md), which extend it.
 
-**Current tier:** none. P0, P1, P2, the full audit, P3 (Iglu with Entra optional) and P4 (Iglu at home, AI assistants) are closed.
-**Next task:** the first row of "Windows igloos (#414)" that is not done. `make test-proxmox` and `make test-proxmox-home`
+**Current tier:** none. P0, P1, P2, the full audit, P3 (Iglu with Entra optional), P4 (Iglu at home, AI assistants) and Windows igloos (#414) are closed.
+**Next task:** none waits. `make test-proxmox` and `make test-proxmox-home`
 run every night; what waits for other real systems is under "Known gaps" and "Blockers".
 
 ## Open pull requests
@@ -1209,7 +1209,7 @@ migrations from 00960). Windows is tried for real on Windows Server 2025 in `.gi
 | 6 | An editor over SSH, settings sync and dotfiles | §26 | merged ([#456](https://github.com/mchrisgm/iglu-code/pull/456)); D-1015 |
 | 7 | The catalogue of language versions, repository pins and setup steps | §12.22, §11.1 | merged ([#460](https://github.com/mchrisgm/iglu-code/pull/460)); D-1016, migration 00960 |
 | 8 | Code-quality hooks and secret scanning at commit | §12.21, §12.12 | merged ([#462](https://github.com/mchrisgm/iglu-code/pull/462)); D-1018 |
-| 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | in review; D-1019 |
+| 9 | Graphics cards, and team templates made from a Windows igloo | §12.17, §12.16 | merged ([#468](https://github.com/mchrisgm/iglu-code/pull/468)); D-1019 |
 
 ## Known gaps
 
