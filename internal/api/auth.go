@@ -172,6 +172,8 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				slog.ErrorContext(ctx, "session check failed", "event", "auth.session_check_failed", "error", err.Error())
 				WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 				return nil, nil
+			default:
+				slog.InfoContext(ctx, "no session belongs to this cookie", "event", "auth.session_ended")
 			}
 		}
 		// /api/groups/ is the group owners' own way in (spec §4.2), and /api/home
