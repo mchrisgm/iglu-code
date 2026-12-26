@@ -767,7 +767,8 @@ func (rt Runtimes) kernels(ctx context.Context, versions []agentapi.Runtime) (ma
 		case "r":
 			r := rt.at(v.Lang, v.Version, "bin/R")
 			check = []string{r, "--no-echo", "-e", `quit(status = !requireNamespace("IRkernel", quietly = TRUE))`}
-			add = []string{r, "--no-echo", "-e", `install.packages("IRkernel", lib = .Library)`}
+			// R only warns when a package cannot be had, and does not look for what an installed one lacks.
+			add = []string{r, "--no-echo", "-e", `need = c("IRkernel", unlist(tools::package_dependencies("IRkernel", recursive = TRUE))); for (try in 1:2) install.packages(setdiff(need, rownames(installed.packages())), lib = .Library); ` + check[3]}
 			argv = []string{r, "--no-echo", "-e", "IRkernel::main()", "--args", "{connection_file}"}
 			spec = map[string]any{"display_name": "R " + v.Version, "language": "R", "env": map[string]string{"R_PROFILE": rt.RProfile}}
 		default:
