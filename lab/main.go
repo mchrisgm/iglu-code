@@ -346,6 +346,10 @@ func build(i *iglu) *vm {
 	if !v.up(90 * time.Minute) {
 		return nil
 	}
+	if os.Getenv("ONLY") == "starts" {
+		starts(v)
+		os.Exit(0)
+	}
 	if os.Getenv("ONLY") == "wipe" {
 		wipes(v)
 		os.Exit(0)
@@ -392,6 +396,10 @@ echo "the list of files is in $(sudo ntfscluster -f -I 0 $C 2>/dev/null | grep -
 	for _, r := range pieces[:min(len(pieces), 12)] {
 		script += fmt.Sprintf("echo \"OWNER of %d:\"; sudo ntfscluster -f -c $(( (%d - FROM) / 4096 )) $C 2>&1 | tail -4\n", r[0], r[0])
 	}
+	script += `for d in /Windows/System32/drivers /Windows/System32/config /Windows/System32 /Windows/Boot/EFI /Windows/System32/Boot /Windows/INF /Windows/apppatch /Windows/Fonts; do
+  echo "LAST in $d: $(sudo ntfsls -f -i -p $d $C 2>/dev/null | sort -n | tail -6 | tr -s ' \n' ' ')"
+done
+`
 	script += "sudo losetup -d $L\n"
 	out, err := exec.Command("bash", "-c", script).CombinedOutput()
 	log.Printf("LOOKED %v\n%s", err, out)
@@ -422,6 +430,53 @@ func wipes(v *vm) {
 
 	}
 	v.off()
+}
+
+// starts looks after what Windows no longer starts: a driver at the end of the list of
+// files, Sysprep after overwriting, before it, and in between.
+func starts(base *vm) {
+	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\%s') %s 2>&1; "ended $LASTEXITCODE $?"; `
+	const show = `$e = @(fsutil.exe file queryextents 'C:\$MFT'); "the list of files is in $($e.Count) pieces"; $e[0..3]; $e[-2..-1]; `
+	wipe := fmt.Sprintf(at, "wipe.exe", os.Getenv("WIPE")) + show
+	sysprep := fmt.Sprintf(at, "sysprep.ps1", "") + `(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState; ` + show
+	driver := fmt.Sprintf(at, "wipe.exe", `high C:\Windows\System32\drivers\vioscsi.sys`) + `$d = 'C:\Windows\System32\drivers\vioscsi.sys'; takeown.exe /f $d; icacls.exe $d /grant '*S-1-5-18:F'; Rename-Item $d vioscsi.old; Move-Item C:\high.sys $d; fsutil.exe file queryfileid $d; (Get-FileHash $d).Hash -eq (Get-FileHash "$d".Replace('.sys', '.old')).Hash; cmd.exe /c rd /s /q C:\high; ` + show
+	cds := []string{dir + "/windows.iso", dir + "/virtio.iso", dir + "/iglu.iso"}
+	port := 30
+	with := func(name string, of *vm, scripts ...string) *vm {
+		port++
+		ip, mac := fmt.Sprintf("10.0.2.%d", port), fmt.Sprintf("52:54:00:00:00:%d", port)
+		v := copies(name, ip, port, of, false)
+		v.boot(mac, cds...)
+		if !v.up(8 * time.Minute) {
+			log.Printf("EXPERIMENT %s: it did not even start before", name)
+			return v
+		}
+		for _, s := range scripts {
+			v.step(30*time.Minute, s)
+		}
+		v.off()
+		owners(v.disk, nil)
+		if name != "wiped" {
+			v.boot(mac, cds...)
+			log.Printf("EXPERIMENT %s: Windows starts: %t", name, v.up(10*time.Minute))
+			_, _ = v.ask("guest-shutdown", map[string]any{"mode": "powerdown"}, 5*time.Second)
+			time.Sleep(20 * time.Second)
+			_ = v.cmd.Process.Kill()
+			<-v.gone
+			_ = os.Remove(v.disk)
+		}
+		return v
+	}
+	base.step(5*time.Minute, `mkdir C:\ProgramData\Iglu\state, 'C:\Program Files\Iglu\publish' -Force | Out-Null; Copy-Item ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\unattend.xml') 'C:\Program Files\Iglu\publish\'; Get-ChildItem 'C:\Program Files\Iglu\publish' | ForEach-Object Name; `+show)
+	if os.Getenv("RESERVE") == "off" {
+		base.step(5*time.Minute, `Set-WindowsReservedStorageState -State Disabled; "disabled $?"; Get-WindowsReservedStorageState | Format-List *`)
+	}
+	base.off()
+	wiped := with("wiped", base, wipe)
+	with("driver", wiped, driver)
+	with("before", wiped, sysprep)
+	with("both", wiped, sysprep, wipe)
+	with("after", base, sysprep, wipe)
 }
 
 func igloos(i *iglu, base *vm) bool {

@@ -12,7 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: wipe, wipe: "", reserve: "off" }
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: starts, wipe: old, reserve: "" }
+          - { windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: starts, wipe: "", reserve: "" }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: starts, wipe: old, reserve: "" }
+          - { windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: starts, wipe: "", reserve: "off" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,8 +60,8 @@ jobs:
       - name: Images
         run: |
           cd /mnt/lab
-          curl -fsSL -o windows.iso 'https://go.microsoft.com/fwlink/?${{ matrix.link }}&clcid=0x409&culture=en-us&country=us' &
-          curl -fsSL --retry 3 -o virtio.iso https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
+          curl -fsSL --retry 5 --retry-all-errors -o windows.iso 'https://go.microsoft.com/fwlink/?${{ matrix.link }}&clcid=0x409&culture=en-us&country=us' &
+          curl -fsSL --retry 5 --retry-all-errors -o virtio.iso https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
           wait %1
           echo "303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d  virtio.iso" | sha256sum -c
           mkdir iso; sudo mount -o loop,ro windows.iso iso
