@@ -21,22 +21,25 @@ Start-Sleep 5
 wevtutil.exe cl 'Windows PowerShell'; wevtutil.exe cl Application
 Look 'before'
 $before = Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName) $($_.LogFilePath) $($_.IsEnabled) $($_.MaximumSizeInBytes) $($_.SecurityDescriptor)" }
-$w = Measure-Command {
-    $n = 0
-    $moved = foreach ($log in Get-WinEvent -ListLog * -ErrorAction SilentlyContinue) {
-        $at = [Environment]::ExpandEnvironmentVariables($log.LogFilePath)
-        if (-not (Test-Path -LiteralPath $at)) { continue }
-        $was = $log.LogFilePath
-        $log.LogFilePath = "%SystemRoot%\System32\winevt\Logs\iglu-$n.evtx"; $n++
-        try { $log.SaveChanges() } catch { Write-Output "$($log.LogName) stays: $_" | Out-Host; continue }
-        [pscustomobject]@{ Log = $log; Was = $was }
+foreach ($turn in 1..3) {
+    $w = Measure-Command {
+        $log = Get-Service EventLog
+        $others = @($log.DependentServices | Where-Object Status -eq Running)
+        "depending: $(($log.DependentServices | ForEach-Object { "$($_.Name)=$($_.Status)" }) -join ' ')" | Out-Host
+        foreach ($try in 1..5) {
+            try { Stop-Service EventLog -Force -ErrorAction Stop -WarningAction SilentlyContinue; "stopped at try $try" | Out-Host; break } catch { "try ${try}: $_" | Out-Host; Start-Sleep 5 }
+        }
+        foreach ($f in Get-ChildItem $logs) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch { "$($f.Name) cannot go: $_" | Out-Host } }
+        "files left $((Get-ChildItem $logs).Count), service $((Get-Service EventLog).Status)" | Out-Host
+        Start-Service EventLog
+        foreach ($o in $others) { try { Start-Service $o.Name -ErrorAction Stop } catch { "$($o.Name): $_" | Out-Host } }
     }
-    "$n logs, $(@($moved).Count) moved" | Out-Host
-    foreach ($f in Get-ChildItem $logs -Exclude iglu-*) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch { "$($f.Name) cannot go: $_" | Out-Host } }
-    foreach ($m in $moved) { $m.Log.LogFilePath = $m.Was; try { $m.Log.SaveChanges() } catch { "$($m.Log.LogName) does not go back: $_" | Out-Host } }
-    foreach ($f in Get-ChildItem $logs -Filter iglu-*) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch { "$($f.Name) cannot go: $_" | Out-Host } }
+    "turn $turn took $($w.TotalSeconds)"
+    if ($turn -eq 1) { Look 'after turn 1' }
+    powershell.exe -NoProfile -NonInteractive -Command "`$x = 'hush-quick-4711'; whoami" | Out-Null
+    Start-Sleep 20
 }
-"took $($w.TotalSeconds)"
+wevtutil.exe cl 'Windows PowerShell'
 Look 'after'
 $after = Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName) $($_.LogFilePath) $($_.IsEnabled) $($_.MaximumSizeInBytes) $($_.SecurityDescriptor)" }
 "differences:"; Compare-Object $before $after | Select-Object -First 20 | Format-List | Out-String
