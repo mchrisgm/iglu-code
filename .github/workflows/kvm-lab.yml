@@ -13,9 +13,9 @@ jobs:
       matrix:
         include:
           - { n: 1, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "" }
-          - { n: 2, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
-          - { n: 3, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
-          - { n: 4, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
+          - { n: 2, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
+          - { n: 3, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
+          - { n: 4, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: v2, updates: "1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

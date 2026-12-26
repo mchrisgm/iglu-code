@@ -205,6 +205,7 @@ func (v *vm) ask(name string, args any, wait time.Duration) (json.RawMessage, er
 // up waits for the guest agent.
 func (v *vm) up(limit time.Duration) bool {
 	began := time.Now()
+	last, same := "", 0
 	for n := 0; time.Since(began) < limit; n++ {
 		select {
 		case <-v.gone:
@@ -219,7 +220,16 @@ func (v *vm) up(limit time.Duration) bool {
 		if n%60 == 59 {
 			v.monitor(`{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"shift"}]}}`) // the screen may be asleep
 			time.Sleep(3 * time.Second)
-			v.screen("waiting")
+			if now := v.screen("waiting"); now == last {
+				same++
+			} else {
+				last, same = now, 0
+			}
+			if same == 2 { // half an hour
+				log.Printf("FROZEN: %s shows the same picture for half an hour, so it is reset", v.name)
+				v.monitor(`{"execute":"system_reset"}`)
+				last, same = "", 0
+			}
 		}
 		time.Sleep(5 * time.Second)
 	}
@@ -298,15 +308,22 @@ func (v *vm) off() {
 
 func (v *vm) restart() bool {
 	_, _ = v.ask("guest-shutdown", map[string]any{"mode": "reboot"}, 5*time.Second)
-	for n := 0; n < 100; n++ { // until it has gone down
+	began := time.Now()
+	for time.Since(began) < time.Hour { // until it has gone down, which updates make long
 		if _, err := v.ask("guest-ping", struct{}{}, 3*time.Second); err != nil {
 			break
 		}
 		time.Sleep(time.Second)
 	}
-	if !v.up(time.Hour) {
+	log.Printf("%s went down after %s", v.name, time.Since(began).Round(time.Second))
+	if !v.up(2 * time.Hour) {
 		return false
 	}
-	time.Sleep(2 * time.Minute) // updates may restart it once more
-	return v.up(time.Hour)
+	v.step(5*time.Minute, booted)
+	time.Sleep(3 * time.Minute) // does it restart once more by itself?
+	return v.up(2*time.Hour) && v.step(5*time.Minute, booted)
 }
+
+// booted says when Windows started, and what Packer's check_registry looks at.
+const booted = `"started $((Get-CimInstance Win32_OperatingSystem).LastBootUpTime)"
+'RebootPending','PackagesPending','RebootInProgress' | ForEach-Object { "$_ $(Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\$_")" }`
