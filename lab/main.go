@@ -392,6 +392,16 @@ func build(i *iglu) *vm {
 		os.Exit(0)
 	}
 	v.step(time.Minute, state)
+	if os.Getenv("PACKER") != "" {
+		if !packer(cd) {
+			v.screen("packer")
+			v.step(time.Minute, logs)
+			return nil
+		}
+		v.step(time.Minute, state)
+		v.off()
+		return v
+	}
 	const at = `& ((Get-Volume -FileSystemLabel IGLU).DriveLetter + ':\%s')`
 	if !v.step(60*time.Minute, fmt.Sprintf(at, "setup.ps1")) {
 		v.step(time.Minute, logs)

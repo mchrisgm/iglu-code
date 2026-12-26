@@ -12,12 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: 1, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "lab pve pvehost" }
-          - { n: 2, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "pve lab pvehost" }
-          - { n: 3, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "pvehost lab pve" }
-          - { n: 4, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "pve pvehost lab" }
-          - { n: 5, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "" }
-          - { n: 6, windows: "2022", link: "linkid=2195280", image: standard, drivers: 2k22, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "1", variants: "" }
+          - { n: 1, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "", packer: "new" }
+          - { n: 2, windows: "11", link: "LinkId=2382600", image: enterprise, drivers: w11, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "", packer: "new" }
+          - { n: 3, windows: "2025", link: "linkid=2345730", image: standard, drivers: 2k25, once: false, only: "", wipe: "", reserve: "", starts: "", main: false, storm: "", stormbase: "", cpu: pve, updates: "", variants: "", packer: "old" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +50,12 @@ jobs:
           git diff; test "$(grep -c Machine.Overwrite internal/agent/windowssanitise.go)" = 1
       - if: matrix.main
         run: cp lab/main_sanitise.txt internal/agent/sanitise_windows.go
+      - name: Packer
+        run: |
+          sudo rm -f "$(command -v packer)"; mkdir /tmp/p; cd /tmp/p
+          curl -sSfLO https://releases.hashicorp.com/packer/1.16.3/packer_1.16.3_linux_amd64.zip
+          echo "9d625866a239583652e6ea210234abfd6416a27459cd482e5a03a845b9726d6c  packer_1.16.3_linux_amd64.zip" | sha256sum -c
+          unzip -q packer_1.16.3_linux_amd64.zip packer; sudo install packer /usr/local/bin/packer; hash -r; packer version
       - name: Build
         run: |
           mkdir -p bin/clients
@@ -77,4 +80,4 @@ jobs:
           echo "the image is $IMAGE"
           export RDP=$(command -v xfreerdp3 || command -v xfreerdp)
           Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
-          STARTS=${{ matrix.starts }} ONLY=${{ matrix.only }} WIPE=${{ matrix.wipe }} RESERVE=${{ matrix.reserve }} DRIVERS=${{ matrix.drivers }} STORM=${{ matrix.storm }} STORMBASE=${{ matrix.stormbase }} CPU=${{ matrix.cpu }} UPDATES=${{ matrix.updates }} VARIANTS='${{ matrix.variants }}' /tmp/lab
+          STARTS=${{ matrix.starts }} ONLY=${{ matrix.only }} WIPE=${{ matrix.wipe }} RESERVE=${{ matrix.reserve }} DRIVERS=${{ matrix.drivers }} STORM=${{ matrix.storm }} STORMBASE=${{ matrix.stormbase }} CPU=${{ matrix.cpu }} UPDATES=${{ matrix.updates }} VARIANTS='${{ matrix.variants }}' PACKER=${{ matrix.packer }} /tmp/lab
