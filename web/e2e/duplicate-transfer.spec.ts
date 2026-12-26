@@ -135,7 +135,8 @@ test('an owner offers an igloo to someone, who sees what changes and accepts', a
   const [person, recipient] = [people[project], recipients[project]]
   const name = `handover-${project === 'desktop' ? 'desk' : 'phone'}`
   await noIgloos(page, recipient)
-  await onlyIgloo(page, person, name, { cores: 8, repos: [{ provider: 'azure_devops', repo: 'firm/QuantResearch/risk-models' }] })
+  // One more core than the recipient may have: the tests share the 16 of Developers' pool.
+  await onlyIgloo(page, person, name, { cores: 5, repos: [{ provider: 'azure_devops', repo: 'firm/QuantResearch/risk-models' }] })
 
   const dialog = page.getByRole('dialog', { name: `Transfer ${name}` })
   const offer = async () => {
@@ -145,7 +146,7 @@ test('an owner offers an igloo to someone, who sees what changes and accepts', a
     await dialog.getByRole('combobox', { name: 'New owner' }).selectOption({ label: recipient })
     const check = dialog.getByRole('region', { name: `What changes for ${recipient}` })
     await check.getByText(/settings change to what/).click()
-    await expect(check).toContainText('Cores per igloo: 4 instead of 8')
+    await expect(check).toContainText('Cores per igloo: 4 instead of 5')
     await expect(check).toContainText('firm/QuantResearch/risk-models')
   }
   await offer()
@@ -173,7 +174,7 @@ test('an owner offers an igloo to someone, who sees what changes and accepts', a
   await page.getByRole('link', { name: 'Approvals', exact: true }).click()
   await page.getByRole('link', { name: `${person} offers you the igloo ${name}` }).click()
   await open.getByText(/settings change to what you may have/).click()
-  await expect(open.getByRole('region', { name: 'What changes' })).toContainText('Cores per igloo: 4 instead of 8')
+  await expect(open.getByRole('region', { name: 'What changes' })).toContainText('Cores per igloo: 4 instead of 5')
   await expect(open).toContainText('You look after the risk models from January.')
   await checked(page, 'transfer-answer', project)
   await open.getByRole('button', { name: 'Accept igloo' }).click()

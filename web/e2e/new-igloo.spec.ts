@@ -185,6 +185,7 @@ test('data is chosen in the dialog, attached on the igloo page, and asked for wh
   const dialog = page.getByRole('dialog', { name: 'New igloo' })
   await dialog.getByRole('radio', { name: /Blank workspace/ }).check()
   await dialog.getByRole('textbox', { name: 'Name' }).fill('data')
+  await dialog.getByRole('spinbutton', { name: 'Cores per igloo' }).fill('2') // of the 16 all the tests' igloos share
   const section = dialog.locator('[data-tour="new-igloo-data"]')
   // PROD sources need an owner's approval: the firm's PROD guardrail, or the rule itself.
   await expect(section.getByRole('button', { name: `Ask for access to ${want.ask}` })).toBeVisible()

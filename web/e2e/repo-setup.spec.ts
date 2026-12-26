@@ -139,6 +139,7 @@ test('a setup step that fails leaves the igloo running, with its output and a re
   const dialog = await openFrom(page, 'Azure DevOps', 'firm/QuantResearch/risk-models')
   await expect(dialog.getByText('Runs 2 setup steps after the clone')).toBeVisible()
   await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+  await dialog.getByRole('spinbutton', { name: 'Cores per igloo' }).fill('2') // of the 16 all the tests' igloos share
   await dialog.getByRole('button', { name: 'Create igloo' }).click()
   const making = page.getByRole('dialog', { name: `Making ${name}` })
   await expect(making.getByText('Step 2 of 2, Build the pricing library, failed.')).toBeVisible({ timeout: 60_000 })
