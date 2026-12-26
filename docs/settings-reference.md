@@ -4445,6 +4445,7 @@ Backup storage. The Proxmox storage igloo backups go to: a Proxmox Backup Server
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+| First-start value from | the `BACKUP_STORAGE` environment variable |
 
 ### `backup.window`
 

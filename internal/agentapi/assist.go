@@ -20,6 +20,35 @@ const MaxCommandOutput = 48 << 10
 // MaxChangedFile is the largest file that ChangeFile writes or edits.
 const MaxChangedFile = 512 << 10
 
+// What goes before and after a command line in PowerShell, for it to do as bash does.
+// Its output is UTF-8. It ends with the code of its last program, for which PowerShell
+// itself has 1. A program that wrote to an output that 2>&1 took has not failed.
+// shortcut: a line cannot begin with "using namespace" or "param", which PowerShell takes as the first words only; run a script file for those.
+// Source: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables?view=powershell-5.1
+const (
+	powerShellStart = `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false);`
+	powerShellEnd   = "\n" + `$ok = $?; Set-StrictMode -Off
+if (-not $ok) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; if ($LASTEXITCODE -ne 0 -or $Error[0].FullyQualifiedErrorId -notlike 'NativeCommandError*') { exit 1 } }
+exit 0`
+)
+
+// ShellCommand is the argv that runs a command line in bash, or in a Windows igloo in
+// the PowerShell that every Windows has.
+func ShellCommand(windows bool, line string) []string {
+	if windows { // it joins what follows -Command with spaces
+		return []string{"powershell", "-NoProfile", "-NonInteractive", "-Command", powerShellStart, line, powerShellEnd}
+	}
+	return []string{"bash", "-c", line}
+}
+
+// CommandLine is the line that ShellCommand was given.
+func CommandLine(argv []string) string {
+	if n := len(argv); n > 1 && argv[n-1] == powerShellEnd {
+		return argv[n-2]
+	}
+	return argv[len(argv)-1]
+}
+
 // CommandState is GET /commands/{id}.
 type CommandState struct {
 	Running bool `json:"running"`
@@ -50,7 +79,7 @@ type FileChange struct {
 func (c FileChange) Check() error {
 	switch {
 	case c.Path == "" || path.IsAbs(c.Path) || path.Clean(c.Path) != c.Path || c.Path == "." || c.Path == ".." || strings.HasPrefix(c.Path, "../") || strings.ContainsRune(c.Path, 0):
-		return errors.New("the path must be one of a file in /home/dev")
+		return errors.New("the path must be one of a file in the home folder")
 	case len(c.New) > MaxChangedFile:
 		return errors.New("at most 512 KB can be written at once")
 	case !utf8.ValidString(c.New) || !utf8.ValidString(c.Old):

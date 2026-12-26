@@ -30,6 +30,12 @@ const (
 	defaultState     = agentapi.WindowsState
 )
 
+const sshFolder = agentapi.WindowsPublic + `\ssh`
+
+// ownElsewhere is what is one igloo's own outside the agent's folder: the user, who runs
+// the SSH server, reads its host key.
+var ownElsewhere = []string{sshFolder}
+
 // logTo is a file, for what a service prints is lost.
 // shortcut: it is cut only when the agent starts; use Windows' event log if an agent ever logs much.
 func logTo() io.Writer {
@@ -134,14 +140,15 @@ func subcommand(ctx context.Context, args []string) (bool, error) {
 	return false, nil
 }
 
-// network waits for the network card that leads to Iglu: Windows starts services
-// before its network, and gives cards names in its own language.
+// network waits for the network card that leads to Iglu, and for the end of the igloo's
+// first start: Windows starts services before both. It gives cards names in its own
+// language.
 func network(ctx context.Context, name string, iglu netip.Addr) (*net.Interface, error) {
 	if name != "" {
 		return net.InterfaceByName(name)
 	}
-	for {
-		if nic, err := towards(iglu); err == nil {
+	for began := time.Now(); ; {
+		if nic, err := towards(iglu); err == nil && (agent.Welcomed() || time.Since(began) > 10*time.Minute) {
 			return nic, nil
 		}
 		select {
@@ -198,8 +205,9 @@ func equip(_ context.Context, srv *agent.Server, iglu string, callers *agent.Cal
 	}
 	srv.Windows, srv.Root, srv.Sync, srv.Files = w, `C:\`, agent.Flush, agent.WindowsFiles()
 	srv.Jobs, srv.Sites = agent.WindowsJobs(iglu, srv.Dir, client(30*time.Second), m), agent.WindowsSites(callers, srv.Dir, m)
-	srv.Dev, srv.SSH = w.As, &agent.SSH{State: agentapi.WindowsPublic + `\ssh`, Now: time.Now, Machine: m}
+	srv.Dev, srv.SSH = w.As, &agent.SSH{State: sshFolder, Now: time.Now, Machine: m}
 	srv.Commands = agent.WindowsCommands(iglu, srv.Dir, client(30*time.Second), w)
+	srv.Assisted = agent.DefaultAssisted(srv.Dir, srv.Commands, m)
 	srv.Git, srv.Work = agent.WindowsGit(w), agent.Work{Dir: filepath.Join(agentapi.WindowsHome, "work"), Owner: func() (int, int, error) { return 0, 0, nil }}
 }
 
@@ -208,6 +216,7 @@ func resume(ctx context.Context, srv *agent.Server) {
 	srv.Runtimes.Sweep(ctx)
 	srv.Sites.Restore(ctx)
 	srv.Jobs.Restore(ctx)
+	srv.Assisted.Restore(ctx)
 	if err := srv.Commands.Listen(ctx); err != nil {
 		slog.Error("typed commands cannot be recorded", "error", err.Error())
 	}

@@ -30,7 +30,13 @@ var Features = []Feature{
 	{ID: "jupyterlab", Group: "Apps", Name: "JupyterLab", Help: "Notebooks in the browser.",
 		on: func(_ catalogues, f map[string]any) { extend(f, "workspace.apps", "jupyterlab") }},
 	{ID: "rstudio", Group: "Apps", Name: "RStudio", Help: "R in the browser.",
-		on: func(_ catalogues, f map[string]any) { extend(f, "workspace.apps", "rstudio") }},
+		on: func(_ catalogues, f map[string]any) { extend(f, "workspace.apps", "rstudio") },
+		needs: func(c catalogues) string {
+			if slices.Contains(c.Runtimes, "r") {
+				return ""
+			}
+			return "a version of R"
+		}},
 	{ID: "local_editor", Group: "Apps", Name: "Your own editor", Help: "VS Code on your laptop works in an igloo over SSH, and an igloo's ports open on your laptop.",
 		on: func(_ catalogues, f map[string]any) {
 			f["sync.local_ide"], f["hosting.local_forward"] = "ssh_gateway", true

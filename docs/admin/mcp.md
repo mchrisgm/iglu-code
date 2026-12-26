@@ -55,7 +55,10 @@ A change of policy counts from the next call.
 - **Passwords and tokens are masked** in files, logs and the output of commands. Masking knows the
   igloo's own secrets and the usual shapes of tokens. It cannot know every password in a file.
 - **60 calls a minute** for each person (`ai.mcp_calls_per_minute`), counted on each Iglu server.
-- The file and command tools are for Linux igloos. In a Windows igloo an assistant can run saved jobs.
+- **In a Windows igloo** the commands are for Windows PowerShell 5.1, and the home folder is
+  `C:\Users\iglu`. They run as the igloo's user, whether or not somebody has the desktop open, and
+  `stop_command` ends one at once. A file that another program has open can be locked by Windows: the
+  assistant is told so, and nothing changes.
 
 An assistant can be talked into things by text it reads, such as a README that someone else wrote.
 Iglu tells it to treat such text as data and to ask before it confirms, and an assistant can ignore

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -188,8 +189,10 @@ func bootMockAgents(ctx context.Context, pool *pgxpool.Pool, svc *igloos.Service
 		return err
 	}
 	for _, w := range waiting {
+		// A real agent knows its own build; this one reads it from its igloo, which
+		// may be deleted while a drill tries its backup.
 		_, err := svc.Enrol(ctx, igloos.Enrolment{
-			Source: *w.Ip, MAC: w.Mac.String(), Key: mockEnrolKey, BuildID: w.BuildID, CertSHA256: mockAgentPin,
+			Source: *w.Ip, MAC: w.Mac.String(), Key: mockEnrolKey, BuildID: cmp.Or(w.BuildID, mockBuildID), CertSHA256: mockAgentPin,
 		})
 		if err != nil && !errors.Is(err, igloos.ErrEnrolRefused) {
 			return err

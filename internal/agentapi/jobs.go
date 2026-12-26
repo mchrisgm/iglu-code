@@ -75,9 +75,11 @@ func InWork(p string) string {
 		return path.Clean(p)
 	}
 	p = strings.ReplaceAll(p, `\`, "/")
-	home := strings.ReplaceAll(WindowsHome, `\`, "/") + "/"
+	home := strings.ReplaceAll(WindowsHome, `\`, "/")
 	switch {
-	case len(p) >= len(home) && strings.EqualFold(p[:len(home)], home):
+	case strings.HasPrefix(p, "/"): // the root of a drive, or a network share
+		return path.Clean(p)
+	case len(p) >= len(home) && strings.EqualFold(p[:len(home)], home) && (len(p) == len(home) || p[len(home)] == '/'):
 		return path.Join(path.Dir(JobWork), p[len(home):])
 	case len(p) > 2 && p[1:3] == ":/": // elsewhere in Windows
 		return p

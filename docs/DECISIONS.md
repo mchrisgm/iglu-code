@@ -12924,6 +12924,37 @@ Chris chose "Each device enters a passcode once" over no question at all, which 
 - **The certificate is downloaded over plain HTTP**, because the device cannot check it yet. That trusts the network for that moment, as the passcode did before.
 - **HTTP/1.1 only**, since Iglu's listener hands Go's server connections that are decrypted already. In a home network that is no loss.
 
+## D-986: A backup is one encrypted file, put back beside and swapped in (§49)
+
+- **Iglu writes the tables itself**, with `COPY` from one snapshot. **Rejected: `pg_dump`**, which the image does not have, which must be as new as the server, and whose file is a program that a restore would have to run. Here the file is data: only tables and columns that the schema has are filled.
+- **Encrypted with [age](https://age-encryption.org/v1) and a passphrase**, through its Go library (BSD-3-Clause). The format says at the first bytes whether the passphrase is right, notices every changed or missing byte, and has a tool of its own, so nobody depends on Iglu to open their backup.
+- **What it leaves out** means nothing on another server: sessions, tickets, rate limits, and unlogged tables, whose content may be in no backup (§8.6). The sign-ins of AI assistants and of the `iglu` command are in it, because other rows name them, and the restore ends them: one of them may have been signed out since, for a laptop that was stolen.
+- **The values of a company's environment are in the file**, those that mean the same elsewhere. The spec had the restore ask for them. They are secrets as the keys are, a person who has lost a server may not have them, and the file is made for exactly that. Files and ports are left out, and so are `iglu-hostd` and the secrets store, which need files: with their variables alone the restored Iglu would refuse to start.
+- **Beside, then in place.** The old schema is built in the same database with the backup's own migrations, filled, checked and brought up to date. Only then does it take the place of the empty one, in one transaction that first makes sure that nobody has set Iglu up meanwhile. A backup that does not fit changes nothing. The price is the rights of other database users on the old schema, which have to be given again.
+- **Two steps in the browser.** The first 2 MB say whose backup it is. The whole file is sent only after a yes. Nothing is kept on the server between the two.
+- **Every day instead of at night.** A home server may be off at 3 a.m., so a backup is due when the last one is a day old. A failure is tried again every 15 minutes and told once.
+- **The passphrase is kept sealed**, because the daily backup needs it. Whoever has the server has the database anyway. Changing it takes the passcode.
+- **The owner's own save makes the folder, the daily backup never does.** A disk that is not mounted looks like a missing folder, and Iglu would fill the wrong one.
+- **Igloos that Proxmox lost come back by what `iglu-admin dr restore` uses.** A home on a new Proxmox server is the recovery site of one person. Only igloos that no node has are offered, and nothing starts without the owner.
+- **A company gets `iglu-admin backup` and no button**, because one click would carry every secret of the firm away.
+
+## D-987: One script takes a Proxmox server to the setup assistant (§56)
+
+- **It does what the admin guides say, with their own scripts and files**: `create-proxmox-role.sh`, `install-hostd.sh`, `build-template.sh`, the gateway's rules and the resolver's. A home is then set up as a company is, and one fault is mended in one place.
+- **Iglu runs in a container on the server it manages**, with its database. **Rejected: on Proxmox itself**, where a fault in Iglu would be root on the whole server. **Rejected: Docker inside a container**, one more layer that somebody at home would have to look after.
+- **It builds Iglu from the copy that it came with**, in a container that is deleted afterwards. There is no release to download yet. This takes a few minutes, and what runs is what the person can read. `bin/` is used instead when somebody has built it already.
+- **Igloos get a bridge of their own with fixed addresses**, 10.77.0.0/22, and the script stops when something there uses them. Making up others would have to reach every rule and guide.
+- **Proxmox's firewall is turned on, letting in what came in before.** Iglu needs it on, for the rules of each igloo. A stricter default would lock some people out of their own server. The script shows the rules that somebody wrote while it was off, for the server or for guests, because they begin to work.
+- **Nightly backups go to a storage that the owner has**, and Proxmox knows no right to one's own backups alone. So Iglu can read and delete all that are on it. The script says so before it asks, and takes another with `--backup-storage`. **Rejected: no backups until the owner picks a storage**, which most would find out when they need one.
+- **The gateway's rules are a systemd unit of their own.** `/etc/nftables.conf` begins by dropping everybody's rules, and people at home have rules of their own. The unit lets igloos go out through Iglu only, and lets nothing from the igloos' bridge but Iglu reach the server. It turns forwarding on for two interfaces, not for
+  the server, and while the server's own forwarding is off, it forwards for nobody else.
+- **State is a file for each thing in `/etc/iglu/home`.** A second run goes on, or updates. The token, the setup code and the database's password are only there and in the container.
+- **The template is made last, and again when the Iglu it trusts is another one**, as after a restore, or when the agent changed. The person answers the assistant meanwhile, so a template may be registered before the first start is finished.
+- **The certificates between Iglu and `iglu-hostd` last ten years.** Both ends are on one server, in files that only root reads, and nobody at home would renew them. The guide for a company keeps 825 days.
+- **`--uninstall` never deletes an igloo.** While there are any, their network and its gateway stay, because without the gateway they would reach the home network. Iglu's own backups stay too.
+- **A cluster is refused.** The network, the gateway and `iglu-hostd` would have to be on each node, and the guide for a company has that.
+- **Tried on a real Proxmox VE** by `make test-proxmox-home`, every night and for each change of the scripts: the script, the assistant in a browser, an igloo that opens in VS Code, what that igloo reaches, a second run, and that nothing is left afterwards.
+
 ## D-990: An assistant with the access of its person (§26.4, extension §50 to §55)
 
 Asked for on 25 December 2026, in [spec-assistants.md](spec-assistants.md). It replaces "never file contents, never a command" of §26.4 and D-809 for people at `ai.mcp: full`, and nothing for the others.
@@ -12966,6 +12997,14 @@ The API has over 600 operations, and an assistant reads the description of each 
 - **A key starts without admin access ticked, a sign-in with it.** A key lies in a file for months. A person who just signed in for one assistant sees the tick before they connect.
 - **Setup is shown for Claude Code, Codex and VS Code**, whose commands and files are documented, and for any other assistant the address alone. `iglu login --mcp` prints the setup of assistants that start a program.
 - **A newcomer's welcome waits** while `/connect` or `/device` is open. Its tour leads to another page, and the program that asked would wait in vain.
+
+## D-996: Assistants in Windows igloos (extension §53)
+
+- **Commands are for the PowerShell that every Windows has** (5.1), as jobs are. PowerShell 7 is not part of every template. An igloo's `workspace_kind` and the tool's description tell the assistant which shell it writes for.
+- **Iglu adds to the line what makes it answer as bash does**: output in UTF-8, and the exit code of the last program, for which PowerShell itself always has 1. A program that wrote to an output taken by `2>&1` counts as failed in PowerShell 5.1 whatever its code, and
+  assistants write `2>&1` often, so its own code decides. The record of commands (§12.13) has the line without the addition.
+- **A path may be written in Windows' way or in Iglu's**, and answers have Windows' way, which the commands need.
+- **A file that Windows keeps from being replaced is refused in the system's own words**, such as a program that has it open. A full disk is now told in the same way in both kinds of igloo.
 
 ## D-1010: Locked package settings and the agent's log in Windows igloos (§9.3, §12.18, §19.5)
 
@@ -13104,8 +13143,29 @@ Chris asked for the twelve features that only Linux igloos had ([#414](https://g
 - **Sysprep runs again.** Without it every igloo of the template would have the same security identifier, keys of the machine, certificate of the remote desktop and number for the activation server.
   The template brings what this needs, in the folder `publish`, so an igloo of an older template is refused with that reason.
 - **The agent writes over the free space.** Proxmox copies the disk of a virtual machine block by block, so the second copy, which leaves deleted files behind in a container, does not do so here. Zeros take no room on a storage with
-  discard. The paging file needs nothing: its key goes at each restart.
+  discard. It does so right after the account is gone, and again at the end. Once was not enough: one rehearsal of two found 60 KB of a deleted document on the template's disk, in a place that Windows had given to a file of its own in the meantime and not filled.
+  Pieces that got into such places before, while the igloo was in use, stay: 16 to 64 KB of 280 MB of deleted documents in 5 of 12 rehearsals, in the unused ends of files that Windows makes larger than it needs. The paging file needs nothing: its key goes at each restart.
+- **Windows' event logs become new files.** Sysprep clears them, but a log that is cleared keeps in its file what the first 64 KB held, and Windows notes there the commands that people start PowerShell with. A rehearsal with
+  Windows Server 2022 found them on the template's disk. The agent ends the process of the event log service, which has one of its own, takes the files away and starts the service again: 1 to 35 seconds. **Rejected:** stopping the service, because the
+  network list service of Windows Server 2022 needs it and did not stop, and giving each log another file, which 28 of 392 logs did not take, among them that of PowerShell.
+- **Windows 11 gives back the space that it keeps for updates first.** Zeros do not reach these [6 to 7 GB](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-storage-reserve?view=windows-11), and a rehearsal found
+  more than 60 MB of deleted documents there. The space stays free in the template and its igloos, where Iglu installs the updates and shows how full the disk is. Windows refuses while an update is under way. Then the igloo is refused too, with that reason. Windows Server keeps no such space.
 - **The copy lists its own programs, with syft, and the node compares the list with known vulnerabilities.** `iglu-hostd` would otherwise have to mount a disk that a person wrote, with a driver for NTFS in the kernel of the node.
   Trivy inside the copy does not do, because it wants a list from the internet as soon as it meets a program in Java, and the copy reaches Iglu alone. The list is taken from Windows igloos only. An author who is an administrator could falsify it, as they could prepare the
   igloo in other ways: [the guide](admin/team-templates.md#what-is-removed) says whom to give both rights.
 - **Linux virtual machine igloos still cannot become team templates.** Nobody asked for it, and their agent does not write over free space.
+
+## D-1020: A Windows 11 igloo enrols once Windows' first start is over (§12.18)
+
+- **The agent waits until Windows turns `defaultuser0` off.** During its first start Windows 11 has the screen for an account of its own of that name, and refuses the desktop of everybody else. In the rehearsals it had the screen for five minutes,
+  while the igloo had enrolled long before, so the first desktop of its owner failed. Iglu opens no desktop before the igloo has enrolled, so the agent enrols later instead: 10 to 12 minutes after the start there. Windows Server has no such account.
+- **After ten minutes it stops waiting**, so that a Windows that never turns the account off still gets its igloo. Iglu gives a Windows igloo 20 minutes to enrol.
+- **Rejected:** `OOBEComplete` and `OOBEInProgress`, which Windows has for this. The function says no until somebody has signed in to a desktop, and the registry value is 0 from the start.
+
+## D-1021: A Windows template's build waits for the restart that Windows does by itself (§12.7, §12.18)
+
+- **Windows may restart twice after a monthly update.** It answers after the restart that Packer asked for, finishes the update, and restarts once more by itself one to two minutes later. The next step of the build then lost its connection, and Packer gave up
+  ([a run of the build steps without the change](https://github.com/mchrisgm/iglu-code/actions/runs/51945522286)). Windows Server 2022, Windows Server 2025 and Windows 11 all did this with the updates of December 2026.
+- **Packer's own `check_registry` waits for it.** After a restart, [`windows-restart`](https://developer.hashicorp.com/packer/docs/provisioners/windows-restart) then looks whether Windows still has parts of an update to install, and goes on once it has none. In the same run the build of
+  Windows Server 2025 waited two minutes more, passed the second restart and finished, and igloos started from its template.
+- **Rejected:** a fixed pause, which is too short on a slow node and too long on others.

@@ -114,6 +114,7 @@ var sealedColumns = []struct{ table, column, context string }{
 	{"vm_credentials", "secret_enc", `convert_to('vm_credentials.secret_enc:' || igloo_id, 'UTF8')`},
 	{"installation", "values_enc", `convert_to('installation.values_enc', 'UTF8')`},
 	{"installation", "https_key_enc", `convert_to('installation.https_key_enc', 'UTF8')`},
+	{"installation", "backup_passphrase_enc", `convert_to('installation.backup_passphrase_enc', 'UTF8')`},
 	{"site_blobs", "sealed", `convert_to('iglu-site-blob:', 'UTF8') || uuid_send(site_id) || sha256`},
 }
 

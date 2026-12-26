@@ -196,6 +196,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
 	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
 	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
+	mux.HandleFunc("POST /commands/start", s.startCommand)
+	mux.HandleFunc("GET /commands/{id}", s.commandState)
+	mux.HandleFunc("POST /commands/{id}/cancel", s.stopCommand)
+	mux.HandleFunc("POST /file", s.changeFile)
 	mux.HandleFunc("POST /ssh/session", s.sshSession)
 	mux.HandleFunc("POST /settings-sync/export", s.exportSettings)
 	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
@@ -249,10 +253,6 @@ func (s *Server) linuxRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /collab/connect", s.collabConnect)
 	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /shared/log", s.sharedLog)
-	mux.HandleFunc("POST /commands/start", s.startCommand)
-	mux.HandleFunc("GET /commands/{id}", s.commandState)
-	mux.HandleFunc("POST /commands/{id}/cancel", s.stopCommand)
-	mux.HandleFunc("POST /file", s.changeFile)
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {

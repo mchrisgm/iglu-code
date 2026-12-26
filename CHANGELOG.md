@@ -17,8 +17,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Proxmox, the sign-in and GitHub before it saves anything, and makes the encryption key. An installation that its environment file configures does not change. `make demo-first-start` shows it.
 - Apps and websites at home without a domain (§47): each opens on a port of its own on Iglu's address, from `IGLU_HOME_PORTS` (8800 to 8899 unless set). Links use the address that you opened Iglu at.
 - HTTPS at home (§48): **Home settings → Secure connection** makes a certificate, says how each kind of device comes to trust it, and can end plain HTTP. Read [Secure connection](docs/admin/home.md#secure-connection).
+- Backups of Iglu itself (§49): **Home settings → Backups** makes one encrypted file with everything Iglu knows, as a download or every day into a folder, and the first page of a new Iglu offers
+  **Restore from a backup**. Igloos that Proxmox lost are listed there and come back from Proxmox's own backups. `iglu-admin backup` makes such a file for a company too. Read [Backups](docs/admin/home.md#backups).
+- An installer for a server at home (§56): `scripts/install-home.sh` on a Proxmox VE server makes the network for igloos, a container with Iglu and its database, and the first template, and prints the link that opens
+  the setup assistant. Run it again to update, or with `--uninstall` to take it away. Read [Install](docs/admin/home.md#install).
 - AI assistants that work in Iglu as their person ([extension](docs/spec-assistants.md) §50 to §54): point Claude Code, Codex, VS Code or another assistant at
-  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them, publishes, shares, and does
+  `<your Iglu address>/mcp` and sign in. With the new value `full` of the policy field **Iglu for AI assistants** it makes igloos, writes and runs code in them (with PowerShell in Windows igloos), publishes, shares, and does
   whatever else the person may, with the same policies and approvals. Admin roles count only if the person ticks them. **Profile → AI assistants** connects and disconnects them, and shows
   what they did. It stays off until an admin allows it for a group, and nothing changes for groups at `read` or `actions`. Read [Iglu for AI assistants](docs/admin/mcp.md).
 - Sign-in with any OpenID Connect provider, such as Okta, PingOne, authentik or Keycloak (§34 of the
@@ -1142,6 +1146,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- The igloos of a Windows template connect to Iglu. The template's last step took all rights from the key that they enrol with, so their agent could not read it. Build your Windows templates again.
+- A duplicate of a Windows igloo connects to Iglu, and so does an igloo from a Windows team template. Both start with the disk of another igloo, and their agent stopped at that igloo's log instead of enrolling.
+- The template of a Windows 11 igloo installs with nobody at the keyboard. Its installer waited for somebody to choose a country.
+- A Windows igloo that becomes a team template has its free disk space written over at once, and again at the end. Once at the end could miss a piece of a deleted file whose place Windows had already used for something else.
+- A duplicate of a Windows igloo gets a computer name of its own, from its second start on. It kept the name of the original. This needs a template built with this release.
+- An Iglu in a container scans the language versions that you import. With Trivy added as [the guide says](docs/admin/installing.md), each scan ended with "could not be unpacked", because Iglu's image has no `tar`, and the version could not be published.
 - A team template no longer keeps what `uv` saves of a person's sign-ins to package registries.
 - With the **prettier** check on, a commit with a notebook in it was always stopped, because prettier has no parser for notebooks. It passes over such files now.
 - Igloos with Rust have `cargo`, `rustc` and the rest of Rust in their terminals, which were installed but not found. A version that a repository pins is used there, as for R and .NET.

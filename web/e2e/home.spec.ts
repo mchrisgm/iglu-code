@@ -1,5 +1,8 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Browser, Page, TestInfo } from '@playwright/test'
 import { Assistant } from './assistant'
 import { clientAddress, expect, overflow, scan, settled, test as base } from './helpers'
@@ -9,32 +12,36 @@ import { clientAddress, expect, overflow, scan, settled, test as base } from './
 
 const passcode = '246810'
 
-/** Starts an Iglu of its own on a new database, and answers once it serves the first start or the app. */
+/** Starts an Iglu on a new database, and answers once it serves the first start or the app. It takes the place of the one before it. */
 const test = base.extend<{ iglu: (env: Record<string, string>) => Promise<void> }>({
   iglu: async ({}, use) => {
-    const database = new URL(process.env.IGLU_TEST_DATABASE_URL ?? 'postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable')
-    const name = `${database.pathname.slice(1)}_home_${randomBytes(4).toString('hex')}`
-    const admin = database.href
-    database.pathname = name
+    const admin = process.env.IGLU_TEST_DATABASE_URL ?? 'postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable'
+    const names: string[] = []
     let server: ChildProcess | undefined
-    let log = ''
-    await use(async (env) => {
-      server = spawn('../bin/iglu-server', {
-        env: { ...process.env, IGLU_MOCK: '1', IGLU_DATABASE_URL: database.href, TRUSTED_PROXY_CIDRS: '127.0.0.1/32,::1/128', DATA_ALLOWED_CIDRS: '10.20.0.0/16', ...env },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-      for (const out of [server.stdout!, server.stderr!]) out.on('data', (d: Buffer) => (log = (log + d.toString()).slice(-20_000)))
-      await expect
-        .poll(() => (server!.exitCode !== null ? `it ended: ${log}` : fetch('http://localhost:8787/healthz').then((r) => `${r.status}`, String)), { timeout: 30_000, message: 'Iglu starts' })
-        .toBe('200')
-    })
-    if (server && server.exitCode === null) {
+    const stop = async () => {
+      if (!server || server.exitCode !== null) return
       const ended = new Promise((done) => server!.once('exit', done))
       server.kill()
       await ended
     }
-    // shortcut: on a machine without PostgreSQL's own programs the database stays until `make db-down`.
-    spawnSync('dropdb', ['--if-exists', '--force', `--maintenance-db=${admin}`, name])
+    await use(async (env) => {
+      await stop()
+      const database = new URL(admin)
+      database.pathname += `_home_${randomBytes(4).toString('hex')}`
+      names.push(database.pathname.slice(1))
+      let log = ''
+      const started = (server = spawn('../bin/iglu-server', {
+        env: { ...process.env, IGLU_MOCK: '1', IGLU_DATABASE_URL: database.href, TRUSTED_PROXY_CIDRS: '127.0.0.1/32,::1/128', DATA_ALLOWED_CIDRS: '10.20.0.0/16', ...env },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }))
+      for (const out of [started.stdout, started.stderr]) out.on('data', (d: Buffer) => (log = (log + d.toString()).slice(-20_000)))
+      await expect
+        .poll(() => (started.exitCode !== null ? `it ended: ${log}` : fetch('http://localhost:8787/healthz').then((r) => `${r.status}`, String)), { timeout: 30_000, message: 'Iglu starts' })
+        .toBe('200')
+    })
+    await stop()
+    // shortcut: on a machine without PostgreSQL's own programs the databases stay until `make db-down`.
+    for (const name of names) spawnSync('dropdb', ['--if-exists', '--force', `--maintenance-db=${admin}`, name])
   },
 })
 
@@ -463,6 +470,86 @@ test('Proxmox and GitHub are connected and changed in Home settings', async ({ p
   await expect(page.getByText('Connected as robin-demo.')).toBeVisible()
 })
 
+test('a home is backed up, by hand and every day, and comes back on another server', async ({ page, iglu }, info) => {
+  test.setTimeout(90_000) // two servers
+  const folder = await mkdtemp(join(tmpdir(), 'iglu-backups-'))
+  await iglu({ IGLU_DEMO: 'home' })
+  await enter(page)
+  await page.goto('/home-settings/backups')
+  await look(page, info, 'backups-first')
+  await page.getByLabel('Passphrase', { exact: true }).fill('too short')
+  await page.getByLabel('Passphrase again').fill('too short')
+  await page.getByLabel('Your passcode').fill(passcode)
+  await page.getByRole('button', { name: 'Save passphrase' }).click()
+  await expect(page.getByLabel('Passphrase', { exact: true })).toBeFocused()
+  await page.getByLabel('Passphrase', { exact: true }).fill('seven snow foxes 7')
+  await page.getByLabel('Passphrase again').fill('seven snow foxes 7')
+  await page.getByLabel('Your passcode').fill('111111')
+  await page.getByRole('button', { name: 'Save passphrase' }).click()
+  await expect(page.getByLabel('Your passcode')).toBeFocused()
+  await page.getByLabel('Your passcode').fill(passcode)
+  await page.getByRole('button', { name: 'Save passphrase' }).click()
+
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download a backup' }).click()])
+  expect(file.suggestedFilename()).toMatch(/^iglu-backup-.*\.tar\.gz\.age$/)
+  const backup = await file.path()
+
+  await page.getByLabel('Folder on the server').fill('backups')
+  await page.getByRole('button', { name: 'Back up every day' }).click()
+  await expect(page.getByLabel('Folder on the server')).toHaveAttribute('aria-invalid', 'true')
+  await page.getByLabel('Folder on the server').fill(folder)
+  await page.getByRole('button', { name: 'Back up every day' }).click()
+  await expect(page.getByText('Last backup:')).toBeVisible()
+  expect(await readdir(folder)).toHaveLength(1)
+  await look(page, info, 'backups')
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByRole('button', { name: 'Back up every day' })).toBeVisible()
+
+  // Another server, that nobody has set up.
+  await iglu({ IGLU_DEMO: 'first-start' })
+  await page.goto('/')
+  await page.getByLabel('Restore from a backup').check()
+  await next(page)
+  await question(page, 'Restore from a backup')
+  await next(page)
+  await expect(page.getByLabel('Backup file')).toBeFocused()
+  await page.getByLabel('Backup file').setInputFiles(backup)
+  await page.getByLabel('Passphrase').fill('seven snow foxes 8')
+  await next(page)
+  await expect(page.getByText('That is not the passphrase of this backup.')).toBeVisible()
+  await look(page, info, 'set-up-restore')
+  await page.getByLabel('Passphrase').fill('seven snow foxes 7')
+  await next(page)
+  await question(page, 'Is this the one?')
+  await expect(page.getByRole('main')).toContainText('Robin')
+  await look(page, info, 'set-up-restore-check')
+  await page.getByRole('button', { name: 'Back' }).click()
+  await question(page, 'Restore from a backup')
+  await next(page) // the file and the passphrase are still there
+  await question(page, 'Is this the one?')
+  await next(page)
+  await expect(page.getByRole('heading', { level: 1, name: 'Iglu is back' })).toBeVisible({ timeout: 45_000 })
+  await look(page, info, 'set-up-restored')
+  await page.getByRole('button', { name: 'Open Iglu' }).click()
+  await type(page, passcode)
+  await expect(page.getByRole('link', { name: 'home-dashboard', exact: true })).toBeVisible()
+
+  // The same Proxmox server has the igloos. Another one would have lost them.
+  await page.goto('/home-settings/backups')
+  await expect(page.getByRole('heading', { name: 'Back up now' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Missing igloos' })).toBeHidden()
+  const stuck = { id: '00000000-0000-4000-8000-000000000003', name: 'photo-sorter', why: 'It has no backup on your Proxmox server.' }
+  const lost = ['energy-notebook', 'home-dashboard'].map((name, i) => ({ id: `00000000-0000-4000-8000-00000000000${i}`, name, backup_at: '2026-12-24T02:10:00Z' }))
+  await page.route('**/api/home/backup/igloos', (route) => route.fulfill({ json: { igloos: route.request().method() === 'POST' ? [stuck] : [...lost, stuck] } }))
+  await page.reload()
+  await expect(page.getByRole('list', { name: 'Missing igloos' })).toContainText('home-dashboard')
+  await look(page, info, 'backups-lost')
+  await page.getByRole('button', { name: 'Bring back 2 igloos' }).click()
+  await expect(page.getByText('They come back one after the other.')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Missing igloos' })).not.toContainText('home-dashboard')
+  await rm(folder, { recursive: true })
+})
+
 test('every page that a home offers opens, and none speaks of a firm’s people', async ({ page, context, iglu }, info) => {
   test.skip(info.project.name !== 'desktop', 'The same pages at another width: their own specs have those.')
   test.setTimeout(120_000)
@@ -479,7 +566,7 @@ test('every page that a home offers opens, and none speaks of a firm’s people'
   page.on('response', (r) => {
     if (r.status() >= 400) failed.push(`${page.url()}: ${r.status()} ${r.url()}`)
   })
-  const own = ['/', '/projects', '/repos', '/jobs', '/usage', '/learn', '/help', '/profile', '/notifications', '/home-settings', '/home-settings/passcode', '/home-settings/https', '/home-settings/proxmox', '/home-settings/github']
+  const own = ['/', '/projects', '/repos', '/jobs', '/usage', '/learn', '/help', '/profile', '/notifications', '/home-settings', '/home-settings/passcode', '/home-settings/https', '/home-settings/backups', '/home-settings/proxmox', '/home-settings/github']
   for (const [i, path] of [...own, ...advanced].entries()) {
     // Requests are limited for each address.
     if (i % 5 === 0) await context.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(`${info.testId} ${i}`) })

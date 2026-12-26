@@ -18,7 +18,7 @@ function Invoke-Program([string]$file, [string[]]$arguments, [int[]]$fine = @(0,
 
 function Get-Pinned([string]$name, [string]$url, [string]$sha256) {
     $file = "$work\$name"
-    curl.exe --fail --silent --show-error --location --retry 3 --output $file $url
+    curl.exe --fail --silent --show-error --location --retry 3 --retry-all-errors --output $file $url
     if ($LASTEXITCODE) { throw "$url could not be downloaded" }
     if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne $sha256) { throw "$url does not match its pinned SHA-256" }
     Write-Host "installing $name"
@@ -88,7 +88,8 @@ if ($build.languages -contains 'nvidia') {
 }
 
 # cloudbase-init gives an igloo its name before it first starts, and its address
-# when it does, from the drive that Proxmox makes for cloud-init. It does nothing
+# when it does, from the drive that Proxmox makes for cloud-init. The copy of an
+# igloo has started before, so it gets its name for the next start. It does nothing
 # else that such a drive may ask for: the agent does the rest.
 # https://cloudbase-init.readthedocs.io/en/latest/config.html
 Install-Msi (Get-Pinned cloudbase-init.msi 'https://www.cloudbase.it/downloads/CloudbaseInitSetup_1_1_8_x64.msi' `
@@ -101,18 +102,18 @@ allow_reboot=false
 stop_service_on_exit=false
 check_latest_version=false
 logdir=$cloudbase\log\
+user_data_plugins=cloudbaseinit.plugins.common.userdataplugins.cloudconfig.CloudConfigPlugin
+cloud_config_plugins=hostname
 "@
 Set-Content -Encoding Ascii "$cloudbase\conf\cloudbase-init.conf" @"
 $common
 logfile=cloudbase-init.log
-plugins=cloudbaseinit.plugins.common.networkconfig.NetworkConfigPlugin
+plugins=cloudbaseinit.plugins.common.networkconfig.NetworkConfigPlugin,cloudbaseinit.plugins.common.userdata.UserDataPlugin
 "@
 Set-Content -Encoding Ascii "$cloudbase\conf\cloudbase-init-unattend.conf" @"
 $common
 logfile=cloudbase-init-unattend.log
 plugins=cloudbaseinit.plugins.common.userdata.UserDataPlugin
-user_data_plugins=cloudbaseinit.plugins.common.userdataplugins.cloudconfig.CloudConfigPlugin
-cloud_config_plugins=hostname
 "@
 
 # Iglu's own programs. Copied, not moved, so that they get this folder's rights.

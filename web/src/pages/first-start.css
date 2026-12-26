@@ -58,8 +58,11 @@
 }
 
 .assistant__head--middle {
-  grid-row: 1 / 3;
   align-content: center;
+}
+
+.assistant__head--middle:not(:has(+ .assistant__body)) {
+  grid-row: 1 / 3;
 }
 
 .assistant__body {
@@ -75,6 +78,10 @@
 
 .assistant__body--middle {
   align-content: center;
+}
+
+.assistant__body[hidden] {
+  display: none;
 }
 
 @keyframes page-in {
@@ -121,7 +128,7 @@
   accent-color: var(--color-accent-solid);
 }
 
-/* The first page and the last have no more to say than their heading, so they stand in the middle. */
+/* The first page and the last show the igloo in large. */
 .assistant__head--middle .build {
   width: 15rem;
   margin-bottom: var(--space-4);

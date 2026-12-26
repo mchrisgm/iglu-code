@@ -209,6 +209,18 @@ func (s *Server) SetHomeFeatures(ctx context.Context, request SetHomeFeaturesReq
 	return SetHomeFeatures200JSONResponse(out), err
 }
 
+// enterAgain checks the passcode that change needs. It records a refusal, and
+// says what kind it is.
+func (s *Server) enterAgain(ctx context.Context, change audit.Event, passcode string) (wrong, limited bool, err error) {
+	_, err = s.home.Enter(ctx, passcode)
+	wrong, limited = errors.Is(err, home.ErrWrongPasscode), errors.Is(err, home.ErrTooManyPasscodes)
+	if wrong || limited {
+		change.Outcome = audit.Denied
+		s.record(ctx, change)
+	}
+	return wrong, limited, err
+}
+
 // SetHomePasscode changes the passcode, or where it is taken from.
 func (s *Server) SetHomePasscode(ctx context.Context, request SetHomePasscodeRequestObject) (SetHomePasscodeResponseObject, error) {
 	if s.home == nil {
@@ -224,18 +236,15 @@ func (s *Server) SetHomePasscode(ctx context.Context, request SetHomePasscodeReq
 			return SetHomePasscode400JSONResponse{ErrorJSONResponse{Error: "weak_passcode", Message: err.Error()}}, nil
 		}
 	}
-	e := audit.Event{Action: "home.passcode", TargetType: "home", Outcome: audit.Denied}
-	switch _, err := s.home.Enter(ctx, want.Current); {
-	case errors.Is(err, home.ErrWrongPasscode):
-		s.record(ctx, e)
+	e := audit.Event{Action: "home.passcode", TargetType: "home", Outcome: audit.Success}
+	switch wrong, limited, err := s.enterAgain(ctx, e, want.Current); {
+	case wrong:
 		return SetHomePasscode403JSONResponse(wrongPasscode), nil
-	case errors.Is(err, home.ErrTooManyPasscodes):
-		s.record(ctx, e)
+	case limited:
 		return SetHomePasscode429JSONResponse(tooManyWrong), nil
 	case err != nil:
 		return nil, err
 	}
-	e.Outcome = audit.Success
 	e.Details = map[string]any{"passcode": want.Passcode != nil, "signed_out_others": deref(want.SignOutOthers)}
 	if want.Anywhere != nil {
 		e.Details["anywhere"] = *want.Anywhere

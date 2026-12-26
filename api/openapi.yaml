@@ -508,6 +508,51 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/first-start/restore:
+    post:
+      operationId: restoreFirstStart
+      parameters:
+        - $ref: "#/components/parameters/SetupCode"
+        - name: Iglu-Backup-Passphrase
+          in: header
+          required: true
+          description: The passphrase of the backup, with everything but letters and digits percent-encoded.
+          schema: {type: string, maxLength: 3000}
+        - name: confirm
+          in: query
+          description: Put it back. Without it, Iglu only says what the backup is.
+          schema: {type: boolean}
+      summary: Look into a backup of Iglu, and put it back (home spec §49.4).
+      description: |
+        The body is the file, and its first 2 MB are enough for a look. With
+        `confirm` the backup takes the place of the unused database, all or
+        nothing, and the server goes on into its normal start.
+      tags: [home]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: What the backup is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstStartBackup"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/home:
     get:
       operationId: getHome
@@ -676,6 +721,127 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/home/backup:
+    get:
+      operationId: getHomeBackup
+      summary: How backups of Iglu are set up at home, and how the last daily one went (home spec §49.2).
+      tags: [home]
+      responses:
+        "200":
+          description: How they are set up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeBackup"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setHomeBackup
+      summary: Choose the passphrase of the backups, or the folder that gets one every day.
+      description: |
+        A passphrase needs the passcode too: a backup holds every secret, and
+        whoever chooses its passphrase can read them. A folder gets its first
+        backup before it is saved, so one that is saved works.
+      tags: [home]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                passcode:
+                  type: string
+                  maxLength: 72
+                  description: The passcode there is now. Only a passphrase needs it.
+                passphrase:
+                  type: string
+                  maxLength: 200
+                  description: At least 12 characters. Backups made before keep theirs.
+                folder:
+                  type: string
+                  maxLength: 500
+                  description: A folder of the server, from its root. An empty one ends the daily backups.
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeBackup"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/home/backup/file:
+    get:
+      operationId: downloadHomeBackup
+      summary: Make a backup of Iglu now, and download it.
+      description: The file is encrypted with the passphrase of the backups, and holds everything but the disks of the igloos.
+      tags: [home]
+      responses:
+        "200":
+          description: The backup.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/home/backup/igloos:
+    get:
+      operationId: listHomeLostIgloos
+      summary: The igloos that Iglu knows and Proxmox does not have, such as after a restore on another server (home spec §49.4).
+      description: Empty without a Proxmox server.
+      tags: [home]
+      responses:
+        "200":
+          description: The lost igloos, in the order they would come back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeLostIgloos"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: restoreHomeLostIgloos
+      summary: Bring the lost igloos back from Proxmox's own backups.
+      description: |
+        Each lost igloo with a backup comes back as it was when that was made.
+        The ones that ran start by themselves, as capacity allows. The others
+        wait in the archive until they are resumed.
+      tags: [home]
+      responses:
+        "200":
+          description: The igloos that are still lost.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeLostIgloos"
+        "401":
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
@@ -28452,6 +28618,32 @@ components:
           description: The switches of home spec §46.1.
           items:
             $ref: "#/components/schemas/HomeFeature"
+    FirstStartBackup:
+      type: object
+      required: [home, of, made_at, version, igloos]
+      properties:
+        home:
+          type: boolean
+          description: True for a backup of one person's Iglu at home, false for a company's.
+        of:
+          type: string
+          description: The owner of the home, or the company's address.
+        made_at:
+          type: string
+          format: date-time
+        version:
+          type: string
+          description: The version of Iglu that made it.
+        igloos:
+          type: integer
+          format: int64
+          description: How many igloos it knows. Their disks are not in it.
+        address:
+          type: string
+          description: Where Iglu is from now on, once the backup is put back.
+        proxmox_lost:
+          type: boolean
+          description: True when the server cannot use the Proxmox server of the backup, which has to be connected again.
     ProxmoxTry:
       type: object
       additionalProperties: false
@@ -28653,6 +28845,47 @@ components:
         github:
           type: string
           description: The GitHub account whose repositories Iglu uses.
+    HomeBackup:
+      type: object
+      required: [passphrase, folder]
+      properties:
+        passphrase:
+          type: boolean
+          description: Whether there is a passphrase. Nothing is backed up without one.
+        folder:
+          type: string
+          description: The folder of the server that gets a backup every day, or empty.
+        last_at:
+          type: string
+          format: date-time
+          description: When the last daily one was made.
+        problem:
+          type: string
+          description: Why Iglu could not make one since then.
+    HomeLostIgloos:
+      type: object
+      required: [igloos]
+      properties:
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeLostIgloo"
+    HomeLostIgloo:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        backup_at:
+          type: string
+          format: date-time
+          description: When the backup that it comes back from was made. Without one it stays lost.
+        why:
+          type: string
+          description: What keeps it from coming back, if there is no backup.
     HomeHttps:
       type: object
       required: [over, covered, only, address]

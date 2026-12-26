@@ -100,7 +100,7 @@ func putIn(r *os.Root, rel string, data []byte, mode os.FileMode, uid, gid int) 
 	}
 	_, werr := f.Write(data)
 	if uid >= 0 {
-		werr = errors.Join(werr, f.Chown(uid, gid))
+		werr = errors.Join(werr, chown(f, uid, gid))
 	}
 	err = errors.Join(werr, f.Chmod(mode), f.Close()) // Chmod: the mode passed through the umask
 	if err == nil {

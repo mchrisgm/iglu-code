@@ -26,12 +26,9 @@ func homePasscode(ctx context.Context, getenv func(string) string, stdin io.Read
 	owner, err := service.Owner(ctx)
 	if err == nil {
 		say(stdout, "The new passcode for %s, at least 6 characters, then Enter:", owner.Name)
-		var line string
-		if line, err = bufio.NewReader(io.LimitReader(stdin, 1024)).ReadString('\n'); err != nil && line != "" {
-			err = nil // the input ended without Enter
-		}
-		if err == nil {
-			err = service.SetPasscode(ctx, strings.TrimRight(line, "\r\n"))
+		var passcode string
+		if passcode, err = readLine(stdin); err == nil {
+			err = service.SetPasscode(ctx, passcode)
 		}
 	}
 	if err != nil {
@@ -46,4 +43,13 @@ func homePasscode(ctx context.Context, getenv func(string) string, stdin io.Read
 	}
 	say(stdout, "The passcode is changed. Devices that are signed in stay signed in; Home settings can sign them out.")
 	return 0
+}
+
+// readLine reads the first line of stdin, with or without Enter behind it.
+func readLine(stdin io.Reader) (string, error) {
+	line, err := bufio.NewReader(io.LimitReader(stdin, 1024)).ReadString('\n')
+	if err != nil && line == "" {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
 }

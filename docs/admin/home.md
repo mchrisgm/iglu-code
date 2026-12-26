@@ -8,42 +8,89 @@ This page is for that person. What a company needs is under [Installing](install
 
 ## What you need
 
-- **A server with Proxmox VE 9.** Igloos are Proxmox containers and virtual machines. You can
-  look around without one and connect it later.
-- **A Linux container or machine for Iglu**, with Docker, or with Postgres 18 and systemd. It
-  needs an address in your home network and, before igloos can start, one in the
-  [igloo network](network.md) (`10.77.0.2` by default).
-- **An API token for Proxmox.** `scripts/create-proxmox-role.sh` makes one that can touch
-  igloos and nothing else ([Proxmox](proxmox.md#create-the-api-token)).
+A server with **Proxmox VE 9** or newer, an Intel or AMD processor and 8 GB of memory. Igloos are
+Proxmox containers and virtual machines. They need a storage that can keep save points, which is ZFS,
+LVM-thin or Ceph, with 40 GB free. Proxmox's own installer makes one unless you tell it not to.
 
 You need no domain, no certificate and no encryption key: Iglu makes the key itself.
 
-> **Not there yet.** Backups of Iglu made from the browser, and an installer that does the steps
-> below, are the next rows in [STATUS.md](../../STATUS.md#p4-order-of-work).
+No such server? [Start Iglu without the installer](#without-the-installer), look around, and connect
+Proxmox later.
 
-## Start Iglu
+## Install
 
-With Docker Compose, from a copy of this repository:
+Open a shell on the Proxmox server, as `root` (**your node → Shell** in Proxmox), and run:
 
 ```sh
-install -d -m 0700 /etc/iglu
-install -d -o 65532 -g 65532 -m 0700 /var/lib/iglu
-echo "IGLU_DB_PASSWORD=$(openssl rand -hex 24)" > /etc/iglu/compose.env
-chmod 600 /etc/iglu/compose.env
-docker compose -f deploy/docker-compose.yml --env-file /etc/iglu/compose.env --profile iglu up -d --build iglu
+curl -fsSL https://github.com/mchrisgm/iglu-code/archive/refs/heads/main.tar.gz | tar -xz
+iglu-code-main/scripts/install-home.sh
 ```
 
-Don't make the `/etc/iglu/iglu.env` that a company needs. Iglu shows the setup assistant only
-while its database is unused and nothing sets `IGLU_BASE_URL`.
+The script says what it is about to do, asks once, and prints a link after 5 to 25 minutes. Open the link
+on a computer or phone in your home network: that is [the first start](#the-first-start). Leave the
+script running meanwhile, because it goes on to make the template that your igloos are copied from.
 
-With systemd, follow [Installing](installing.md#with-systemd) and put only
-`IGLU_DATABASE_URL` in the environment file.
+If something goes wrong, the reason is at the end of what it printed and in
+`/etc/iglu/home/install.log`. Run it again, and it goes on where it stopped.
 
-Then open `http://<the server's address>:8787` on a computer in your home network.
+What it makes, and nothing else:
+
+| What | Where |
+|---|---|
+| Iglu and its database | The container `iglu`, with an address from your router and 16 GB of disk |
+| A network for igloos | A bridge of their own, such as `vmbr1`, with `10.77.0.0/22`. They reach the internet, and neither your home network nor Proxmox |
+| The gateway that keeps them apart | `iglu-gateway.service` on the server, and Proxmox's firewall, which it turns on. What reaches your server today still does |
+| A user in Proxmox | `iglu@pve`, which can manage igloos and none of your other guests |
+| Iglu's helper on the server | `iglu-hostd.service`, for network drives, databases and graphics cards |
+| The template | The container `iglu-data-plus`, with VS Code, JupyterLab and RStudio |
+
+It builds Iglu from the copy that you downloaded, in a container that it deletes afterwards.
+
+**Have your router always give the container `iglu` the same address**, or your bookmarks and your
+other devices lose it. Most routers call that a fixed or reserved address.
+
+**If Proxmox has firewall rules already**, for the server or for other guests, those did nothing while the
+firewall was off, and will from then on. The script shows them before it asks. Make sure that they let
+you in.
+
+**If you let the server forward for other networks later**, for a VPN for example, run the script once
+more. Until then the gateway lets nobody in your home network through to those.
+
+| Option | For |
+|---|---|
+| `--storage NAME` | Igloos' disks, instead of the storage with the most room |
+| `--backup-storage NAME` | [Proxmox's nightly backups of igloos](backups.md#turning-it-on). Without it the script takes the first storage for backups other than `local`, if there is one. Iglu can then read and delete every backup on that storage, also those of your other guests, so give it a storage of its own if you mind. Later you change it under **Admin → Settings** |
+| `--yes` | Not asking |
+
+### Update
+
+Put the copy that you have aside, and run the script of a new one:
+
+```sh
+rm -rf iglu-code-before && mv iglu-code-main iglu-code-before
+curl -fsSL https://github.com/mchrisgm/iglu-code/archive/refs/heads/main.tar.gz | tar -xz
+iglu-code-main/scripts/install-home.sh
+```
+
+Igloos keep running. If Iglu's agent changed,
+the script makes a new template too, and igloos that you make from then on use it.
+
+To go back, run `iglu-code-before/scripts/install-home.sh`. Iglu keeps its database as it is, which
+[the release before](../compatibility.md#the-database) can use.
+
+### Uninstall
+
+`iglu-code-main/scripts/install-home.sh --uninstall` takes all of it away, after a yes. Three things stay:
+
+- **your igloos**, if there are any left, with their network. Another Iglu can take them over, but only
+  from a [backup](#backups) of this one. Once you deleted them, run it again;
+- **Iglu's own backups**, in `/var/lib/iglu/backups`;
+- **Proxmox's firewall**, turned on as it is.
 
 ## The first start
 
-The assistant takes a few minutes, and you can go back at any time.
+The first page asks whether to **Set up new** or to [**Restore from a backup**](#restore-from-a-backup).
+Setting up takes a few minutes, and you can go back at any time.
 
 | Page | What it asks |
 |---|---|
@@ -59,12 +106,13 @@ and asks whether it is your server. Proxmox shows the same fingerprint under
 **your node → System → Certificates**.
 
 **Until you finish, whoever opens that address can set Iglu up.** It answers your home network
-only. If you share that network with others, put `IGLU_SETUP_CODE=` and a code of your choice in
-`/etc/iglu/iglu.env` before you start Iglu, and the assistant asks for it.
+only. The installer sets a code that has to be entered first, and its link carries the code. Without the
+installer, put `IGLU_SETUP_CODE=` and a code of your choice into the environment before you start Iglu
+if you share that network with others.
 
 Iglu keeps your answers in its database, encrypted. The key is `/var/lib/iglu/enc-keys`.
-**Keep a copy of that file somewhere else:** without it the tokens in the database, and in
-every copy of it, cannot be read again.
+Without that file nobody can read the tokens in the database, or in a copy of it. A
+[backup](#backups) holds both.
 
 ## The passcode
 
@@ -76,14 +124,18 @@ without use, or when you remove it under **Home settings → Passcode & devices*
 - A new browser has to be in your home network, or in a VPN into it such as WireGuard or
   Tailscale. **Take the passcode from anywhere** on the same page changes that. Think twice: six
   digits are then all that stands between the internet and your server.
-- If you forget the passcode, set a new one on the server:
+- If you forget the passcode, set a new one on the Proxmox server:
+
+  ```sh
+  pct exec $(cat /etc/iglu/home/iglu) -- sh -c 'set -a; . /etc/iglu/iglu.env; set +a; /usr/local/bin/iglu-admin home passcode'
+  ```
+
+  With Docker Compose:
 
   ```sh
   docker compose -f deploy/docker-compose.yml --env-file /etc/iglu/compose.env --profile iglu \
     run --rm --entrypoint /usr/local/bin/iglu-admin iglu home passcode
   ```
-
-  With systemd: `set -a; . /etc/iglu/iglu.env; set +a; iglu-admin home passcode`.
 
 ## Where apps and websites open
 
@@ -179,6 +231,139 @@ GitHub's form with everything filled in:
 
 Choose **All repositories**, or only those that igloos may touch. The token ends on the day
 you choose, a year at most. Then make a new one and choose **Use another token**.
+
+## Backups
+
+One encrypted file holds everything that Iglu knows: your igloos, settings and history, the
+tokens for Proxmox and GitHub, and the key that opens them. **Home settings → Backups** makes it.
+
+1. **Choose a passphrase**, of at least 12 characters. Nobody can open a backup without it, so keep
+   it where you keep your other passwords, and not only on this server.
+2. **Download a backup**, or name a folder of the server that gets one **every day**. Iglu keeps
+   the last 14 there. Use another disk or a network share: a folder on the server's own disk goes
+   when the disk does.
+
+If a daily backup fails, you get a notice, and the page says why. Iglu tries again every 15 minutes.
+It never makes a daily folder that has gone missing, because a disk that is not mounted looks the
+same, and the backups would then fill the wrong one.
+
+**The files in your igloos are not in it.** They are on Proxmox, which makes backups of its own once it
+has a storage for them ([Igloo backups](backups.md#turning-it-on)).
+
+### Let Iglu into the folder
+
+**With the installer** Iglu has a folder already: name `/mnt/backups/iglu` on the page. It is
+`/var/lib/iglu/backups` on the Proxmox server, so on the disk that you want to be safe from. Put another disk
+or a network share in its place, here mounted at `/mnt/usb`:
+
+```sh
+install -d -m 0700 /mnt/usb/iglu
+chown --reference=/var/lib/iglu/backups /mnt/usb/iglu
+pct set $(cat /etc/iglu/home/iglu) -mp0 /mnt/usb/iglu,mp=/mnt/backups/iglu
+pct reboot $(cat /etc/iglu/home/iglu)
+```
+
+Without it, Iglu runs as a user of its own and may write to `/var/lib/iglu` only. Give it one more
+folder, here `/mnt/backups/iglu`, and then name that folder on the page.
+
+With systemd:
+
+```sh
+install -d -o iglu -g iglu -m 0700 /mnt/backups/iglu
+install -d /etc/systemd/system/iglu-server.service.d
+printf '[Service]\nReadWritePaths=-/mnt/backups/iglu\n' > /etc/systemd/system/iglu-server.service.d/backups.conf
+systemctl daemon-reload && systemctl restart iglu-server
+```
+
+With Docker Compose, make the folder for the user 65532, and mount it in a file of your own that you
+name with a second `-f` whenever you start Iglu:
+
+```sh
+install -d -o 65532 -g 65532 -m 0700 /mnt/backups/iglu
+cat > /etc/iglu/backups.yml <<'EOF'
+services:
+  iglu:
+    volumes: [/mnt/backups/iglu:/mnt/backups/iglu]
+EOF
+docker compose -f deploy/docker-compose.yml -f /etc/iglu/backups.yml --env-file /etc/iglu/compose.env --profile iglu up -d iglu
+```
+
+### From the command line
+
+`iglu-admin backup FILE` makes the same file on the server, and reads the passphrase from stdin.
+It works for a company too, whose app has no such download, because the file holds every secret.
+
+```sh
+set -a; . /etc/iglu/iglu.env; set +a
+iglu-admin backup /root/iglu-$(date +%F).tar.gz.age
+```
+
+The format is public: `age -d FILE | tar -xz` opens a backup without Iglu, with
+[age](https://age-encryption.org) and the passphrase.
+
+## Restore from a backup
+
+A backup goes into a new Iglu, whose database nobody has used:
+
+1. **Switch the old Iglu off**, if it still runs. Two of them get in each other's way on the same
+   Proxmox server.
+2. [Install Iglu](#install) on the new server and open it. Its version has to be that of the backup
+   or a newer one.
+3. Choose **Restore from a backup**, then the file and its passphrase. Iglu shows whose backup it is,
+   and from when, before it changes anything.
+4. Open Iglu, and enter the passcode that you had when the backup was made. Your other devices enter
+   it once more too, and AI assistants and the `iglu` command have to be connected again.
+5. Run the install script once more. The templates that the old Iglu knew are on the old server, and
+   one that was made before the restore does not trust the Iglu that came back.
+
+Either all of the backup is put back or nothing is. If the new server cannot use the Proxmox server of the
+backup, Iglu says so and starts without one: connect it under **Home settings → Proxmox**.
+
+**Igloos that Proxmox has lost**, because it is new as well, are listed under **Home settings →
+Backups → Missing igloos**. Those that Proxmox has a backup of come back from there, as they were then.
+If the list says that there is none, although Proxmox has one on another storage, set that storage
+first: the page has a link to the setting.
+
+Some more, if it applies to you:
+
+- **What the environment of the new server sets goes before what is in the backup**, except for
+  `IGLU_ENC_KEYS`: remove it, unless it has the keys of the backup. Iglu puts them into
+  `/var/lib/iglu/enc-keys`.
+- **A company's backup** is restored in the same way, without `IGLU_BASE_URL` in the environment while
+  you do it, because Iglu shows the first page only then. The backup brings that address along, and the
+  company's DNS and HTTPS proxy have to point to the new server. What goes with a file on the server is
+  not in the backup: set the variables of `iglu-hostd` and of a secrets store there again.
+- **Iglu puts a new schema in the place of the old one**, so its database user has to own the database,
+  and rights that you gave other database users are gone. Give them again, such as those of
+  [`audit-grants.sql`](../ops/audit-grants.sql).
+
+## Without the installer
+
+For a look around without Proxmox, or if you would rather do the steps yourself, start Iglu with
+Docker Compose from a copy of this repository:
+
+```sh
+install -d -m 0700 /etc/iglu
+install -d -o 65532 -g 65532 -m 0700 /var/lib/iglu
+echo "IGLU_DB_PASSWORD=$(openssl rand -hex 24)" > /etc/iglu/compose.env
+chmod 600 /etc/iglu/compose.env
+docker compose -f deploy/docker-compose.yml --env-file /etc/iglu/compose.env --profile iglu up -d --build iglu
+```
+
+Don't make the `/etc/iglu/iglu.env` that a company needs. Iglu shows the setup assistant only
+while its database is unused and nothing sets `IGLU_BASE_URL`.
+
+With systemd, follow [Installing](installing.md#with-systemd) and put only
+`IGLU_DATABASE_URL` in the environment file.
+
+Then open `http://<the server's address>:8787` on a computer in your home network.
+
+**Before igloos can start**, Iglu needs `10.77.0.2` on [their network](network.md), a
+[token](proxmox.md#create-the-api-token) for Proxmox and a [template](templates.md). The installer
+does the same things with the same scripts. It works on a single server; for a cluster, follow those guides.
+
+If you did some of this by hand already and want the installer after all, take away what you made
+first: it stops when it finds a pool `iglu` or an `iglu-hostd` that it did not make.
 
 ## Settings in the environment
 

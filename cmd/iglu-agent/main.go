@@ -98,7 +98,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err := prepare(*state); err != nil {
 		return err
 	}
-	if err := agent.Claim(*state, nic.HardwareAddr.String()); err != nil {
+	if err := agent.Claim(*state, nic.HardwareAddr.String(), ownElsewhere...); err != nil {
 		return err
 	}
 	cert, err := agent.Certificate(*state)

@@ -657,6 +657,12 @@ What you set for your own Iglu, a page for each thing:
   saves them, then starts again, which takes a few seconds.
 - **GitHub** takes a token from GitHub, so that igloos can clone and push your repositories. A
   token ends on its last day; choose **Use another token** when it does.
+- **Secure connection** sets up HTTPS with a certificate that Iglu makes, and says how each of
+  your devices comes to trust it.
+- **Backups** puts everything that Iglu knows into one file, encrypted with a passphrase of yours: as a
+  download, or every day into a folder of the server. **Restore from a backup** on the first page of
+  a new Iglu brings it back. The files in your igloos are not in it. When Proxmox has lost igloos, this
+  page lists them and brings back those that Proxmox has a backup of.
 - **Advanced** lists everything else that can be set or looked up, such as templates, network
   drives, package registries and the audit log.
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/netip"
 	"slices"
@@ -81,8 +82,8 @@ func TestAnAssistantCodesInItsPersonsIgloo(t *testing.T) {
 	}
 	not(t, c, "write_file", in(map[string]any{"path": ".env", "content": strings.Replace(secret.Text, "dev", "test", 1)}), "in place of a password")
 	did[file](t, c, "edit_file", in(map[string]any{"path": ".env", "old_text": "MODE=dev", "new_text": "MODE=test"}))
-	not(t, c, "read_file", in(map[string]any{"path": "/etc/passwd"}), "outside /home/dev")
-	not(t, c, "read_file", in(map[string]any{"path": "../../../etc/passwd"}), "outside /home/dev")
+	not(t, c, "read_file", in(map[string]any{"path": "/etc/passwd"}), "outside the igloo's home folder")
+	not(t, c, "read_file", in(map[string]any{"path": "../../../etc/passwd"}), "outside the igloo's home folder")
 	not(t, c, "read_file", in(map[string]any{"path": "nothing"}), "no such file")
 
 	type command struct {
@@ -130,8 +131,8 @@ func TestAnAssistantCodesInItsPersonsIgloo(t *testing.T) {
 			not(t, c, tool, in(args), words)
 		}
 	}
-	for change, words := range map[string]string{"status = 'stopped'": "is stopped", "network_cut_at = now()": "need a running igloo", "workspace_kind = 'vm_windows'": "Windows igloo"} {
-		if _, err := pool.Exec(t.Context(), `UPDATE igloos SET settings_json = '{"features.file_download": "on"}', status = 'running', network_cut_at = NULL, workspace_kind = 'lxc'`); err != nil {
+	for change, words := range map[string]string{"status = 'stopped'": "is stopped", "network_cut_at = now()": "need a running igloo"} {
+		if _, err := pool.Exec(t.Context(), `UPDATE igloos SET settings_json = '{"features.file_download": "on"}', status = 'running', network_cut_at = NULL`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(t.Context(), "UPDATE igloos SET "+change); err != nil {
@@ -142,6 +143,61 @@ func TestAnAssistantCodesInItsPersonsIgloo(t *testing.T) {
 	// Nobody works in somebody else's.
 	dave := assistant(t, s, signIn(t, s, "microsoft", "dave"), "mcp", "mcp:work")
 	not(t, dave, "run_command", map[string]any{"igloo": id, "command": "ls"}, "no igloo with that name")
+}
+
+// keepsStart is a mock agent that says what it was asked to run.
+type keepsStart struct {
+	agentapi.Fake
+	got *agentapi.JobStart
+}
+
+func (k keepsStart) StartCommand(ctx context.Context, j agentapi.JobStart) error {
+	*k.got = j
+	return k.Fake.StartCommand(ctx, j)
+}
+
+func TestAnAssistantCodesInAWindowsIgloo(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	jobIglooOf(t, s, pool, "on")
+	disk, started := agentapi.NewFakeDisk(), agentapi.JobStart{}
+	s.igloos.Dial = func(netip.AddrPort, string, string) igloos.Agent {
+		return keepsStart{agentapi.Fake{Disk: disk}, &started}
+	}
+	everyone(t, s, pool, map[string]string{"ai.mcp": `"full"`, "ai.mcp_calls_per_minute": "600"})
+	if _, err := pool.Exec(t.Context(), "UPDATE igloos SET workspace_kind = 'vm_windows'"); err != nil {
+		t.Fatal(err)
+	}
+	c := assistant(t, s, bob, "mcp", "mcp:work")
+	in := func(more map[string]any) map[string]any { more["igloo"] = "bobs-on"; return more }
+
+	if got := did[struct {
+		Kind string `json:"workspace_kind"`
+	}](t, c, "igloo_status", in(map[string]any{})); got.Kind != "vm_windows" {
+		t.Errorf("the assistant is told that the igloo is %q", got.Kind)
+	}
+	type file struct{ Path, Folder, Text string }
+	for _, name := range []string{`src\app.ps1`, "src/app.ps1", `C:\Users\iglu\work\src\app.ps1`, "c:/users/iglu/work/src/app.ps1", `~\work\src\app.ps1`} {
+		if got := did[file](t, c, "write_file", in(map[string]any{"path": name, "content": name})); got.Path != `C:\Users\iglu\work\src\app.ps1` {
+			t.Errorf("%s is %s", name, got.Path)
+		}
+		if got := did[file](t, c, "read_file", in(map[string]any{"path": name})); got.Text != name || got.Path != `C:\Users\iglu\work\src\app.ps1` {
+			t.Errorf("%s has %+v", name, got)
+		}
+	}
+	if got := did[file](t, c, "list_files", in(map[string]any{"folder": "~"})); got.Folder != `C:\Users\iglu` {
+		t.Errorf("listed %+v", got)
+	}
+	for _, name := range []string{`C:\Windows\win.ini`, `..\..\..\Windows\win.ini`, `\\server\share\x`} {
+		not(t, c, "read_file", in(map[string]any{"path": name}), "outside the igloo's home folder")
+	}
+	got := did[struct {
+		Result string
+		Code   int `json:"exit_code"`
+	}](t, c, "run_command", in(map[string]any{"command": "exit 3", "folder": `C:\Users\iglu\work\src`}))
+	if got.Result != "failed" || got.Code != 3 || started.Argv[0] != "powershell" || agentapi.CommandLine(started.Argv) != "exit 3" || started.Workdir != "/home/dev/work/src" {
+		t.Errorf("ran %+v as %+v", got, started)
+	}
 }
 
 func TestAnAssistantMakesAnIgloo(t *testing.T) {
