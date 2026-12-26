@@ -405,7 +405,7 @@ func wipes(v *vm) {
 	const files = `mkdir C:\docs | Out-Null; 1..300 | ForEach-Object { [IO.File]::WriteAllText("C:\docs\$_.txt", 'the-big-one-costs-4711 ' * 200000) }; Write-VolumeCache C; Remove-Item -Recurse -Force C:\docs; `
 	v.step(10*time.Minute, `mkdir C:\ProgramData\Iglu\state -Force | Out-Null; `+show)
 	if os.Getenv("RESERVE") == "off" {
-		v.step(5*time.Minute, `Set-WindowsReservedStorageState -Online -State Disabled; "disabled $?"; Get-WindowsReservedStorageState -Online`)
+		v.step(5*time.Minute, `Set-WindowsReservedStorageState -State Disabled; "disabled $?"; Get-WindowsReservedStorageState | Format-List *`)
 	}
 	for n := 1; n <= 4; n++ {
 		v.step(10*time.Minute, files)
